@@ -1,6 +1,7 @@
 // Admin page shell: sign-in, sign-out, and loading the page's panels.
 import { adminFetch, getJson, sessionCan } from "../api.js";
 import { $, escapeHtml, showMessage } from "../core/dom.js";
+import { addPasswordToggles } from "../core/password-toggle.js";
 
 // The status line at the top of the admin page; record edits report here too.
 export function showAdminMessage(text, isError) {
@@ -59,6 +60,7 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
   }
 
   function bindEvents() {
+    addPasswordToggles($("#admin"));
     $("#admin-login-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
