@@ -1,5 +1,5 @@
 // Record detail: fields, images, storage location and possible duplicates.
-import { adminFetch, fetchAdminSession, getJson } from "../api.js";
+import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
 import { $, compact, escapeHtml } from "../core/dom.js";
 import { state } from "../core/state.js";
 
@@ -162,7 +162,7 @@ export function createDetailController({ bindRecordLinks, pushRoute, setView }) 
         <div class="detail-section">
           <h3>ตำแหน่งจัดเก็บที่ยืนยันแล้ว</h3>
           <p class="muted">แสดงเฉพาะความสัมพันธ์ที่ผู้ดูแลอนุมัติจากหลักฐานต้นทาง ไม่ใช่การแก้ไข Excel ต้นฉบับ</p>
-          ${renderLinkedLocations(record.linked_locations, adminSession.authenticated)}
+          ${renderLinkedLocations(record.linked_locations, sessionCan(adminSession, "reviewer"))}
         </div>
         <div class="detail-section">
           <h3>ระเบียนที่อาจซ้ำ</h3>

@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import func, select
 
-from ..dependencies import AdminDep, SessionDep
+from ..dependencies import ReviewerDep, SessionDep
 from ..models import DataQualityIssue, DataSource, Record
 from ..schemas import DataQualityIssueResolution
 from ..services import completeness, report_export
@@ -22,7 +22,7 @@ def data_completeness(session: SessionDep) -> dict:
 
 
 @router.get("/api/admin/reports/data-request.xlsx")
-def data_request_report(session: SessionDep, _: AdminDep) -> Response:
+def data_request_report(session: SessionDep, _: ReviewerDep) -> Response:
     """Excel workbook of missing data, unmatched and conflicting rows, for data owners.
 
     Admin-only because it is a bulk export of storage locations.
@@ -104,7 +104,7 @@ def resolve_data_quality_issue(
     issue_id: int,
     payload: DataQualityIssueResolution,
     session: SessionDep,
-    _: AdminDep,
+    user: ReviewerDep,
 ) -> dict:
     """Mark a finding reviewed; does not hide or modify the original source row."""
     issue = session.get(DataQualityIssue, issue_id)
@@ -119,6 +119,7 @@ def resolve_data_quality_issue(
         before,
         {"is_resolved": issue.is_resolved, "code": issue.code},
         entity_type="data_quality_issue",
+        actor=user.username,
     )
     session.commit()
     return {"id": issue.id, "is_resolved": issue.is_resolved}

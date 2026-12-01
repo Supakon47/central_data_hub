@@ -4,7 +4,39 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class AdminLogin(BaseModel):
+    # Empty username = the shared .env password, only before any admin account exists.
+    username: str | None = Field(default=None, max_length=64)
     password: str = Field(min_length=1, max_length=1024)
+
+
+class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=64)
+    display_name: str = Field(min_length=1, max_length=255)
+    role: str = Field(pattern="^(admin|reviewer|viewer)$")
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=255)
+    role: str | None = Field(default=None, pattern="^(admin|reviewer|viewer)$")
+    is_active: bool | None = None
+
+
+class PasswordReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
 
 
 class RecordMutation(BaseModel):

@@ -1,5 +1,5 @@
 // Data Catalog: every source with its sync state, and admin actions on each.
-import { adminFetch, fetchAdminSession, getJson } from "../api.js";
+import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
 import { $, compact, escapeHtml, setBusy, showMessage } from "../core/dom.js";
 import { syncScheduleLabel } from "./admin-sync-schedule.js";
 
@@ -103,11 +103,11 @@ export function createCatalogController({
       getJson("/api/health"),
     ]);
     const canSyncFromWeb =
-      adminSession.authenticated && health.google_sheets_web_sync_available;
+      sessionCan(adminSession, "admin") && health.google_sheets_web_sync_available;
     $(LIST).innerHTML =
       data.sources
         .map((source) =>
-          renderCatalogSource(source, canSyncFromWeb, adminSession.authenticated),
+          renderCatalogSource(source, canSyncFromWeb, sessionCan(adminSession, "admin")),
         )
         .join("") || `<p class="muted">ยังไม่มีแหล่งข้อมูล</p>`;
     bindCatalogActions();

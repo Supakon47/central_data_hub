@@ -27,9 +27,17 @@ export async function uploadForm(url, formData, failureMessage) {
   return response.json();
 }
 
-// { configured, authenticated } for the admin session; {} when it cannot be read.
+// The admin session: { configured, authenticated, user: { username, role, ... } }; {} when it cannot be read.
 export async function fetchAdminSession() {
   return fetch("/api/admin/session")
     .then((response) => (response.ok ? response.json() : {}))
     .catch(() => ({}));
+}
+
+const ROLE_RANK = { viewer: 0, reviewer: 1, admin: 2 };
+
+// Whether the signed-in account has at least this role ("viewer", "reviewer" or "admin").
+export function sessionCan(session, role) {
+  const current = session?.user?.role;
+  return current !== undefined && ROLE_RANK[current] >= ROLE_RANK[role];
 }

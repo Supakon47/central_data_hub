@@ -44,7 +44,7 @@ def get_record_or_404(session: Session, record_id: int) -> Record:
 
 
 @router.post("/api/admin/records", status_code=status.HTTP_201_CREATED)
-def create_record(payload: RecordMutation, session: SessionDep, _: AdminDep) -> dict:
+def create_record(payload: RecordMutation, session: SessionDep, user: AdminDep) -> dict:
     values = mutation_values(payload)
     require_create_values(values)
     source = manual_source(session)
@@ -60,14 +60,14 @@ def create_record(payload: RecordMutation, session: SessionDep, _: AdminDep) -> 
     )
     session.add(record)
     session.flush()
-    add_audit(session, "create", record.id, None, editable_snapshot(record))
+    add_audit(session, "create", record.id, None, editable_snapshot(record), actor=user.username)
     session.commit()
     session.refresh(record)
     return record_summary(record)
 
 
 @router.patch("/api/admin/records/{record_id}")
-def update_record(record_id: int, payload: RecordMutation, session: SessionDep, _: AdminDep) -> dict:
+def update_record(record_id: int, payload: RecordMutation, session: SessionDep, user: AdminDep) -> dict:
     record = get_record_or_404(session, record_id)
     values = mutation_values(payload)
     if not values:
@@ -77,16 +77,18 @@ def update_record(record_id: int, payload: RecordMutation, session: SessionDep, 
         setattr(record, field, value)
     # raw_hash intentionally remains tied to imported raw data. An unchanged
     # source row will not erase a local correction; a changed source row will.
-    add_audit(session, "update", record.id, before, {field: getattr(record, field) for field in values})
+    add_audit(
+        session, "update", record.id, before, {field: getattr(record, field) for field in values}, actor=user.username,
+    )
     session.commit()
     session.refresh(record)
     return record_summary(record)
 
 
 @router.delete("/api/admin/records/{record_id}")
-def delete_record(record_id: int, session: SessionDep, _: AdminDep) -> dict:
+def delete_record(record_id: int, session: SessionDep, user: AdminDep) -> dict:
     record = get_record_or_404(session, record_id)
-    add_audit(session, "delete", record.id, editable_snapshot(record), None)
+    add_audit(session, "delete", record.id, editable_snapshot(record), None, actor=user.username)
     for issue in session.scalars(select(DataQualityIssue).where(DataQualityIssue.record_id == record.id)).all():
         issue.record_id = None
     session.delete(record)
@@ -99,7 +101,7 @@ async def upload_record_image(
     record_id: int,
     image: Annotated[UploadFile, File(description="ภาพ JPEG, PNG, GIF หรือ WebP ขนาดไม่เกิน 10 MB")],
     session: SessionDep,
-    _: AdminDep,
+    user: AdminDep,
 ) -> dict:
     """Store an administrator-approved central image for one existing record."""
     record = get_record_or_404(session, record_id)
@@ -114,7 +116,7 @@ async def upload_record_image(
 
     before = {"image_url": record.image_url}
     image_url = store_central_image(session, record, content, suffix)
-    add_audit(session, "upload_image", record.id, before, {"image_url": image_url})
+    add_audit(session, "upload_image", record.id, before, {"image_url": image_url}, actor=user.username)
     session.commit()
     return {"record_id": record.id, "image_url": image_url}
 
@@ -166,7 +168,7 @@ async def upload_source_images(
     sheet_name: Annotated[str, Form(min_length=1, max_length=255)],
     images: Annotated[list[UploadFile], File(description="ชื่อไฟล์ต้องตรงกับ record_id")],
     session: SessionDep,
-    _: AdminDep,
+    user: AdminDep,
 ) -> dict:
     """Match a batch of local image filenames to stable record_id values in one tab.
 
@@ -221,6 +223,7 @@ async def upload_source_images(
             record.id,
             before,
             {"image_url": image_url, "matched_record_id": stable_id},
+            actor=user.username,
         )
         uploaded += 1
         total_bytes += len(content)

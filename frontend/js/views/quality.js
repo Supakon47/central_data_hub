@@ -1,5 +1,5 @@
 // Data quality: import issues, the location match report, and the location review queue.
-import { adminFetch, fetchAdminSession } from "../api.js";
+import { adminFetch, fetchAdminSession, sessionCan } from "../api.js";
 import { $, compact, escapeHtml, renderMetric, setBusy } from "../core/dom.js";
 
 function renderSelectOptions(items, selectedValue = "") {
@@ -68,8 +68,9 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const decision = review.decision === "approved"
       ? `<span class="badge">อนุมัติแล้ว</span>`
       : `<span class="quality-severity warning">ไม่ใช่รายการเดียวกัน</span>`;
+    const reviewer = review.reviewed_by ? ` · โดย ${escapeHtml(review.reviewed_by)}` : "";
     const reviewedAt = review.reviewed_at
-      ? `<br><span class="muted">${new Date(review.reviewed_at).toLocaleString("th-TH")}</span>`
+      ? `<br><span class="muted">${new Date(review.reviewed_at).toLocaleString("th-TH")}${reviewer}</span>`
       : "";
     const action = isAdmin
       ? `<button class="small secondary" data-location-review-undo="${review.id}">ยกเลิกผลตรวจ</button>`
@@ -461,7 +462,8 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const panels = ["issues", ...["report", "candidates", "reviewed", "completeness", "conflicts"].filter(isPanelOpen)];
     panels.forEach((name) => freshPanels.add(name));
     const session = await fetchAdminSession();
-    isAdmin = Boolean(session.authenticated);
+    // "isAdmin" here means the account may record review decisions (reviewer or administrator).
+    isAdmin = sessionCan(session, "reviewer");
     // The report is a bulk export of storage locations, so only administrators get it.
     $("#data-request-actions").hidden = !isAdmin;
     const ignore = () => {};

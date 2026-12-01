@@ -81,14 +81,17 @@ def admin_google_sheet_sources(session: SessionDep, _: AdminDep) -> dict:
 
 @router.put("/api/admin/google-sheets/{source_id}/sync-schedule")
 def update_google_sheet_sync_schedule(
-    source_id: int, payload: SyncScheduleMutation, session: SessionDep, _: AdminDep,
+    source_id: int, payload: SyncScheduleMutation, session: SessionDep, user: AdminDep,
 ) -> dict:
     """Set a source-specific interval; the server-wide automatic switch stays separate."""
     source = get_google_sheet_source(session, source_id)
     before = {"sync_frequency_minutes": source.sync_frequency_minutes}
     source.sync_frequency_minutes = payload.sync_frequency_minutes
     after = {"sync_frequency_minutes": source.sync_frequency_minutes}
-    add_audit(session, "update_google_sheet_sync_schedule", source.id, before, after, entity_type="data_source")
+    add_audit(
+        session, "update_google_sheet_sync_schedule", source.id, before, after,
+        entity_type="data_source", actor=user.username,
+    )
     session.commit()
     return {
         "source_id": source.id,
@@ -99,7 +102,7 @@ def update_google_sheet_sync_schedule(
 
 
 @router.post("/api/admin/google-sheets")
-def configure_google_sheet_from_web(payload: GoogleSheetConfigMutation, session: SessionDep, _: AdminDep) -> dict:
+def configure_google_sheet_from_web(payload: GoogleSheetConfigMutation, session: SessionDep, user: AdminDep) -> dict:
     """Add one approved tab to the central Google Sheets allow-list."""
     values = {
         "source_name": clean_text(payload.source_name),
@@ -137,7 +140,7 @@ def configure_google_sheet_from_web(payload: GoogleSheetConfigMutation, session:
         "source_name": result["source_name"],
         "sheet_name": result["sheet_name"],
         "read_range": result["read_range"],
-    }, entity_type="data_source")
+    }, entity_type="data_source", actor=user.username)
     session.commit()
     return result
 
@@ -155,7 +158,7 @@ def preview_google_sheets_from_web(source_id: int, session: SessionDep, _: Admin
 
 
 @router.post("/api/admin/google-sheets/{source_id}/sync")
-def sync_google_sheets_from_web(source_id: int, session: SessionDep, _: AdminDep) -> dict:
+def sync_google_sheets_from_web(source_id: int, session: SessionDep, user: AdminDep) -> dict:
     """Sync one pre-approved Google Sheets source after an admin confirms it."""
     require_web_sync_configured()
     source = get_google_sheet_source(session, source_id)
@@ -163,13 +166,13 @@ def sync_google_sheets_from_web(source_id: int, session: SessionDep, _: AdminDep
         raise HTTPException(status_code=409, detail="แหล่งข้อมูลนี้ถูกปิดการใช้งาน")
     with google_errors("ไม่สามารถอ่าน Google Sheets ได้ โปรดตรวจสิทธิ์การแชร์ชีตและการเชื่อมต่อ แล้วลองใหม่"):
         result = sync_google_source(source.name)
-    add_audit(session, "sync", source.id, None, result, entity_type="data_source")
+    add_audit(session, "sync", source.id, None, result, entity_type="data_source", actor=user.username)
     session.commit()
     return {"source_id": source.id, "source_name": source.name, **result}
 
 
 @router.post("/api/admin/sources/{source_id}/clear-central-data")
-def clear_source_central_copy(source_id: int, session: SessionDep, _: AdminDep) -> dict:
+def clear_source_central_copy(source_id: int, session: SessionDep, user: AdminDep) -> dict:
     """Remove an imported source's central copy without touching its origin.
 
     Supports approved Google Sheets and Excel imports. Source configuration,
@@ -192,7 +195,7 @@ def clear_source_central_copy(source_id: int, session: SessionDep, _: AdminDep) 
     add_audit(session, "clear_central_data", source.id, {
         "record_count": record_count,
         "quality_issue_count": issue_count,
-    }, result, entity_type="data_source")
+    }, result, entity_type="data_source", actor=user.username)
     session.commit()
     # Excel's embedded-image cache is the only source-level media directory.
     # Remove it only after the database deletion has committed successfully.
@@ -201,7 +204,7 @@ def clear_source_central_copy(source_id: int, session: SessionDep, _: AdminDep) 
 
 
 @router.delete("/api/admin/google-sheets/{source_id}")
-def delete_google_sheet_source(source_id: int, session: SessionDep, _: AdminDep) -> dict:
+def delete_google_sheet_source(source_id: int, session: SessionDep, user: AdminDep) -> dict:
     """Forget an approved Google Sheets connection and its central copy.
 
     This intentionally never calls Google APIs to change the original
@@ -232,7 +235,7 @@ def delete_google_sheet_source(source_id: int, session: SessionDep, _: AdminDep)
         "record_count": record_count,
         "quality_issue_count": issue_count,
         "sync_run_count": sync_count,
-    }, result, entity_type="data_source")
+    }, result, entity_type="data_source", actor=user.username)
     session.delete(source)
     session.commit()
     return result
@@ -240,7 +243,7 @@ def delete_google_sheet_source(source_id: int, session: SessionDep, _: AdminDep)
 
 @router.put("/api/admin/google-sheets/{source_id}/image-bridge")
 def configure_image_bridge_from_web(
-    source_id: int, payload: ImageBridgeConfigMutation, session: SessionDep, _: AdminDep,
+    source_id: int, payload: ImageBridgeConfigMutation, session: SessionDep, user: AdminDep,
 ) -> dict:
     """Allow-list one Drive folder that contains a Script-owned image manifest."""
     source = get_google_sheet_source(session, source_id)
@@ -269,7 +272,10 @@ def configure_image_bridge_from_web(
         bridge.is_active = True
     session.flush()
     after = {"drive_folder_id": bridge.drive_folder_id, "manifest_file_name": bridge.manifest_file_name}
-    add_audit(session, "configure_image_bridge", bridge.id, before, after, entity_type="image_bridge")
+    add_audit(
+        session, "configure_image_bridge", bridge.id, before, after,
+        entity_type="image_bridge", actor=user.username,
+    )
     session.commit()
     return {"source_id": source.id, "configured": True, **after}
 
@@ -294,19 +300,19 @@ def preview_image_bridge_from_web(source_id: int, session: SessionDep, _: AdminD
 
 
 @router.post("/api/admin/google-sheets/{source_id}/image-bridge/sync")
-def sync_image_bridge_from_web(source_id: int, session: SessionDep, _: AdminDep) -> dict:
+def sync_image_bridge_from_web(source_id: int, session: SessionDep, user: AdminDep) -> dict:
     """Pull only manifest-listed image files; never exports or writes a Sheet."""
     require_web_sync_configured()
     source = get_google_sheet_source(session, source_id)
     with google_errors("ไม่สามารถดึงคลังภาพจาก Google Drive ได้ โปรดตรวจโฟลเดอร์ที่แชร์และไฟล์ manifest"):
         result = sync_google_image_bridge(source.name)
-    add_audit(session, "sync_image_bridge", source.id, None, result, entity_type="image_bridge")
+    add_audit(session, "sync_image_bridge", source.id, None, result, entity_type="image_bridge", actor=user.username)
     session.commit()
     return {"source_id": source.id, "source_name": source.name, **result}
 
 
 @router.delete("/api/admin/google-sheets/{source_id}/image-bridge")
-def disconnect_image_bridge_from_web(source_id: int, session: SessionDep, _: AdminDep) -> dict:
+def disconnect_image_bridge_from_web(source_id: int, session: SessionDep, user: AdminDep) -> dict:
     """Forget one Bridge configuration without deleting records or their images."""
     source = get_google_sheet_source(session, source_id)
     bridge = source.image_bridge_config
@@ -322,6 +328,7 @@ def disconnect_image_bridge_from_web(source_id: int, session: SessionDep, _: Adm
         before,
         {"source_id": source.id, "kept": BRIDGE_DISCONNECT_KEPT},
         entity_type="image_bridge",
+        actor=user.username,
     )
     session.commit()
     return {"source_id": source.id, "disconnected": True, "kept": BRIDGE_DISCONNECT_KEPT}

@@ -3,7 +3,7 @@
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ..dependencies import AdminDep, SessionDep
+from ..dependencies import ReviewerDep, SessionDep
 from ..models import LocationMatchReview
 from ..schemas import LocationMatchBulkReview, LocationMatchReviewMutation
 from ..services import locations
@@ -47,11 +47,12 @@ def list_location_match_reviews(session: SessionDep, limit: int = Query(default=
 
 
 @router.post("/api/admin/location-match-reviews")
-def review_location_match(payload: LocationMatchReviewMutation, session: SessionDep, _: AdminDep) -> dict:
+def review_location_match(payload: LocationMatchReviewMutation, session: SessionDep, user: ReviewerDep) -> dict:
     """Approve or reject one proposed relationship without merging source rows."""
     try:
         review, object_record, location_record = locations.record_review(
             session, payload.object_record_id, payload.location_record_id, payload.decision, payload.note,
+            actor=user.username,
         )
     except locations.ReviewError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from error
@@ -60,7 +61,7 @@ def review_location_match(payload: LocationMatchReviewMutation, session: Session
 
 
 @router.post("/api/admin/location-match-reviews/bulk")
-def review_location_matches(payload: LocationMatchBulkReview, session: SessionDep, _: AdminDep) -> dict:
+def review_location_matches(payload: LocationMatchBulkReview, session: SessionDep, user: ReviewerDep) -> dict:
     """Record one decision for many pairs at once; each pair is checked and audited on its own.
 
     Pairs that cannot be reviewed are listed with the reason; the rest are saved.
@@ -71,6 +72,7 @@ def review_location_matches(payload: LocationMatchBulkReview, session: SessionDe
             # record_review checks the pair before writing, so a refused pair leaves nothing behind.
             locations.record_review(
                 session, pair.object_record_id, pair.location_record_id, payload.decision, payload.note,
+                actor=user.username,
             )
             saved += 1
         except locations.ReviewError as error:
@@ -84,7 +86,7 @@ def review_location_matches(payload: LocationMatchBulkReview, session: SessionDe
 
 
 @router.delete("/api/admin/location-match-reviews/{review_id}")
-def undo_location_match_review(review_id: int, session: SessionDep, _: AdminDep) -> dict:
+def undo_location_match_review(review_id: int, session: SessionDep, user: ReviewerDep) -> dict:
     """Withdraw a recorded decision so the pair returns to the review queue.
 
     Only the review row is removed; both source records stay untouched and the
@@ -101,6 +103,9 @@ def undo_location_match_review(review_id: int, session: SessionDep, _: AdminDep)
         "reviewed_at": review.reviewed_at.isoformat() if review.reviewed_at else None,
     }
     session.delete(review)
-    add_audit(session, "undo_location_match", review_id, before, None, entity_type="location_match_review")
+    add_audit(
+        session, "undo_location_match", review_id, before, None,
+        entity_type="location_match_review", actor=user.username,
+    )
     session.commit()
     return {"id": review_id, "message": "ยกเลิกผลตรวจแล้ว คู่นี้กลับไปอยู่ในรายการรอตรวจ"}

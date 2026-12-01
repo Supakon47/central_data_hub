@@ -125,7 +125,9 @@ def test_deleting_a_record_keeps_its_quality_issue(admin_client, register, sessi
 def test_admin_routes_need_a_session(client):
     assert client.get("/api/admin/audit").status_code == 401
     assert client.post("/api/admin/records", json={}).status_code == 401
-    assert client.get("/api/admin/session").json() == {"configured": True, "authenticated": False}
+    session = client.get("/api/admin/session").json()
+    assert (session["configured"], session["authenticated"], session["user"]) == (True, False, None)
+    assert session["shared_password_login"] is True  # no administrator account exists yet
 
 
 def test_wrong_password_is_refused(client):

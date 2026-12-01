@@ -1,21 +1,28 @@
 <section id="admin" class="view">
   <div class="section-heading">
-    <div><h2>จัดการข้อมูล</h2><p>เพิ่ม แก้ไข หรือลบข้อมูลในสำเนากลาง โดยต้องปลดล็อกด้วยรหัสผ่านผู้ดูแล</p></div>
+    <div><h2>จัดการข้อมูล</h2><p>เข้าสู่ระบบด้วยบัญชีของตัวเอง ผู้ดูแลระบบจัดการข้อมูลและบัญชีผู้ใช้ได้ ผู้ตรวจข้อมูลตรวจคู่ทะเบียน–ตำแหน่งได้ที่หน้าคุณภาพข้อมูล</p></div>
   </div>
   <p id="admin-message" class="admin-message" role="status"></p>
   <article id="admin-login" class="panel admin-login">
-    <h3>เข้าสู่หน้าจัดการ</h3>
+    <h3>เข้าสู่ระบบ</h3>
     <p class="muted">หน้าดูข้อมูลทั่วไปยังคงใช้ได้โดยไม่ต้องเข้าสู่ระบบ</p>
     <form id="admin-login-form" class="inline-form">
-      <label>รหัสผ่านผู้ดูแล<input id="admin-password" type="password" required autocomplete="current-password" /></label>
-      <button type="submit">ปลดล็อก</button>
+      <label>ชื่อผู้ใช้<input id="admin-username" autocomplete="username" autocapitalize="none" spellcheck="false" /></label>
+      <label>รหัสผ่าน<input id="admin-password" type="password" required autocomplete="current-password" /></label>
+      <button type="submit">เข้าสู่ระบบ</button>
     </form>
+    <p id="admin-shared-login-note" class="muted" hidden>ยังไม่มีบัญชีผู้ดูแลระบบ: เว้นชื่อผู้ใช้ว่างแล้วใช้รหัสผ่านร่วมเดิม จากนั้นสร้างบัญชีผู้ดูแลของตัวเองในส่วน “บัญชีผู้ใช้” รหัสผ่านร่วมจะใช้ไม่ได้ทันทีที่มีบัญชีผู้ดูแลบัญชีแรก</p>
   </article>
   <div id="admin-content" hidden>
+    <div class="admin-account-bar">
+      <span id="admin-account-label"></span>
+      <button id="admin-logout" class="secondary" type="button">ออกจากระบบ</button>
+    </div>
+    <p id="admin-limited-note" class="admin-notice" hidden>บัญชีนี้ไม่ใช่ผู้ดูแลระบบ จึงแก้ไขข้อมูลและแหล่งข้อมูลไม่ได้ ผู้ตรวจข้อมูลตรวจคู่ทะเบียน–ตำแหน่งได้ที่หน้า <strong>คุณภาพข้อมูล</strong></p>
+    <div id="admin-only" hidden>
     <div class="admin-notice"><strong>ขอบเขตการแก้ไข:</strong> หน้านี้แก้เฉพาะสำเนาข้อมูลกลาง ไม่แก้ Excel หรือ Google Sheet ต้นทาง การ sync ในอนาคตอาจนำค่าที่ต้นทางเปลี่ยนแล้วกลับมาแทนที่ และการลบระเบียนจากแหล่งที่ sync อาจถูกนำเข้าใหม่ได้</div>
     <div class="admin-toolbar">
       <button id="admin-new-record" type="button">+ เพิ่มระเบียนใหม่</button>
-      <button id="admin-logout" class="secondary" type="button">ออกจากหน้าจัดการ</button>
     </div>
     <div class="admin-grid">
       <article class="panel admin-editor"><div id="admin-editor"></div></article>
@@ -67,6 +74,38 @@
             <tbody id="admin-records-body"></tbody>
           </table>
         </div>
+      </div>
+    </details>
+    <details id="admin-users-panel" class="panel admin-records">
+      <summary><span><strong>บัญชีผู้ใช้</strong><span class="muted">สร้างบัญชีให้เจ้าหน้าที่ กำหนดบทบาท ปิดบัญชี หรือตั้งรหัสผ่านใหม่</span></span></summary>
+      <div class="admin-records-content">
+        <p class="muted">บทบาท: <strong>ผู้ดูแลระบบ</strong> ทำได้ทุกอย่าง · <strong>ผู้ตรวจข้อมูล</strong> อนุมัติ/ยกเลิกคู่ทะเบียน–ตำแหน่ง ปิดประเด็นคุณภาพ และดาวน์โหลดรายงาน · <strong>ผู้ดูอย่างเดียว</strong> เข้าสู่ระบบได้แต่แก้ไขไม่ได้</p>
+        <p id="admin-users-message" class="admin-message" role="status"></p>
+        <form id="admin-user-form" class="form-grid admin-form">
+          <label>ชื่อผู้ใช้<input name="username" required minlength="3" maxlength="64" autocapitalize="none" spellcheck="false" placeholder="a-z, 0-9, . _ -" /></label>
+          <label>ชื่อที่แสดง<input name="display_name" required maxlength="255" placeholder="เช่น สมชาย ใจดี" /></label>
+          <label>บทบาท<select name="role"><option value="reviewer">ผู้ตรวจข้อมูล</option><option value="viewer">ผู้ดูอย่างเดียว</option><option value="admin">ผู้ดูแลระบบ</option></select></label>
+          <label>รหัสผ่านเริ่มต้น<input name="password" type="password" required minlength="12" autocomplete="new-password" placeholder="อย่างน้อย 12 ตัวอักษร" /></label>
+          <div class="form-actions"><button type="submit">สร้างบัญชี</button></div>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อที่แสดง</th><th>บทบาท</th><th>สถานะ</th><th>เข้าสู่ระบบล่าสุด</th><th>การทำงาน</th></tr></thead>
+            <tbody id="admin-users-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+    </div>
+    <details id="admin-password-panel" class="panel admin-records">
+      <summary><span><strong>เปลี่ยนรหัสผ่านของฉัน</strong><span class="muted">ควรเปลี่ยนหลังได้รหัสผ่านเริ่มต้นจากผู้ดูแล</span></span></summary>
+      <div class="admin-records-content">
+        <p id="admin-password-message" class="admin-message" role="status"></p>
+        <form id="admin-password-form" class="inline-form">
+          <label>รหัสผ่านปัจจุบัน<input name="current_password" type="password" required autocomplete="current-password" /></label>
+          <label>รหัสผ่านใหม่<input name="new_password" type="password" required minlength="12" autocomplete="new-password" /></label>
+          <button type="submit">เปลี่ยนรหัสผ่าน</button>
+        </form>
       </div>
     </details>
   </div>

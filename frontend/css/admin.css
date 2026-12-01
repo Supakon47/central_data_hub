@@ -147,6 +147,21 @@ textarea {
 #admin-record-summary {
   margin: 12px 0 0;
 }
+.admin-account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.user-inactive td {
+  color: var(--muted);
+}
 @media (max-width: 800px) {
   .admin-grid,
   .form-grid,

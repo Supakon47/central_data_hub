@@ -10,13 +10,14 @@ def add_audit(
     before: dict | None,
     after: dict | None,
     entity_type: str = "record",
+    actor: str = "local-admin",
 ) -> None:
     """Record one administrator change; committed together with the change itself."""
     session.add(AuditLog(
         action=action,
         entity_type=entity_type,
         entity_id=str(entity_id),
-        actor="local-admin",
+        actor=actor,
         before_data=before,
         after_data=after,
     ))

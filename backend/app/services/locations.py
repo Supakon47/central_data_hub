@@ -182,6 +182,7 @@ def location_review_summary(review: LocationMatchReview, object_record: Record, 
         "decision": review.decision,
         "note": review.note,
         "reviewed_at": review.reviewed_at,
+        "reviewed_by": review.reviewed_by,
         "object_record": record_summary(object_record),
         "location_record": {
             **record_summary(location_record),
@@ -284,6 +285,7 @@ class ReviewError(ValueError):
 
 def record_review(
     session: Session, object_record_id: int, location_record_id: int, decision: str, note: str | None,
+    actor: str,
 ) -> tuple[LocationMatchReview, Record, Record]:
     """Save one staff decision about a pair and audit it; the caller commits.
 
@@ -313,6 +315,7 @@ def record_review(
     review.decision = decision
     review.note = clean_multiline_text(note)
     review.reviewed_at = datetime.now()
+    review.reviewed_by = actor
     session.flush()
     add_audit(session, "review_location_match", review.id, before, {
         "decision": review.decision,
@@ -320,7 +323,7 @@ def record_review(
         "object_record_id": object_record.id,
         "location_record_id": location_record.id,
         "registration_no": object_record.registration_no,
-    }, entity_type="location_match_review")
+    }, entity_type="location_match_review", actor=actor)
     return review, object_record, location_record
 
 

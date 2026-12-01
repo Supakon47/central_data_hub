@@ -9,6 +9,7 @@ import { loadAuditLog as loadAudit } from "./views/admin-audit.js";
 import { createImageBridgeController } from "./views/admin-image-bridge.js";
 import { createImageIntakeController } from "./views/admin-intake.js";
 import { createAdminRecordsController } from "./views/admin-records.js";
+import { createUsersController } from "./views/admin-users.js";
 import { createGoogleSourcesController } from "./views/admin-sources.js";
 import { createCatalogController } from "./views/catalog.js";
 import { createDashboardController } from "./views/dashboard.js";
@@ -58,7 +59,8 @@ const adminRecords = createAdminRecordsController({
   showMessage: showAdminMessage,
 });
 const imageIntake = createImageIntakeController({ loadAudit, loadDashboard, loadRecords });
-const adminPage = createAdminPageController({ adminRecords, googleSources, imageIntake, loadAudit });
+const users = createUsersController({ loadAudit, currentUsername: () => adminPage.currentUsername() });
+const adminPage = createAdminPageController({ adminRecords, googleSources, imageIntake, loadAudit, users });
 
 const VIEW_LOADERS = {
   dashboard: loadDashboard,
