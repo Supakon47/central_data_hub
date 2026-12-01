@@ -273,6 +273,31 @@ docker compose run --rm --no-deps -v "${backend}:/app/backend" -w /app/backend w
 docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > data\backups\central_data_hub-before-change.dump
 ```
 
+## Backup อัตโนมัติ
+
+service `backup` สำรองฐานข้อมูลวันละครั้งไว้ที่ `data/backups/central_data_hub-<วันเวลา>-auto.dump` (และทันทีที่ service เริ่ม) เก็บย้อนหลัง 14 วัน ไฟล์ที่ backup ด้วยมือในโฟลเดอร์เดียวกันไม่ถูกลบ ปรับรอบและจำนวนวันได้ด้วย `BACKUP_INTERVAL_SECONDS` และ `BACKUP_KEEP_DAYS` ใน `.env`
+
+```powershell
+docker compose up -d backup
+docker compose logs backup --tail 5
+```
+
+ทดสอบว่า backup ล่าสุด restore ได้จริง (restore ลงฐานชั่วคราว นับแถวทุกตารางเทียบกับฐานจริง แล้วลบทิ้ง ฐานจริงถูกอ่านอย่างเดียว):
+
+```powershell
+docker compose exec backup sh /scripts/restore-check.sh
+```
+
+กู้คืนจริง (เขียนทับฐานข้อมูลปัจจุบัน — หยุด web ก่อน และ backup ฐานปัจจุบันไว้อีกชุด):
+
+```powershell
+docker compose stop web
+docker compose exec backup sh -c 'pg_restore --clean --if-exists --no-owner --dbname="$PGDATABASE" /backups/<ไฟล์>.dump'
+docker compose start web
+```
+
+> `data/backups/` อยู่ในเครื่องเดียวกับฐานข้อมูล ถ้าเครื่องเสียจะหายพร้อมกัน ควรคัดลอกโฟลเดอร์นี้ (และ `data/images/`) ไปที่อื่นเป็นระยะ
+
 ## ระบบทดลองนำเข้า (trial)
 
 ใช้ทดสอบการนำเข้าไฟล์ Excel ชุดใหม่ก่อนนำเข้าระบบหลัก มีฐานข้อมูลของตัวเอง (`central_data_hub_trial`) และโฟลเดอร์ภาพแยก (`data/trial-images`) เปิดที่ [http://localhost:8001](http://localhost:8001) ข้อมูลในระบบหลักไม่ถูกแตะ
