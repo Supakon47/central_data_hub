@@ -108,3 +108,56 @@ def test_reviews_need_an_administrator(client, pilot):
 
 def test_undoing_an_unknown_review_is_404(admin_client, pilot):
     assert admin_client.delete("/api/admin/location-match-reviews/999").status_code == 404
+
+
+def test_the_queue_can_be_filtered_and_paged(client, pilot):
+    every = client.get("/api/location-match-candidates").json()
+    assert every["counts"]["all"] == 2
+    assert every["counts"]["title_conflict"] == 1
+    [room] = every["counts"]["by_location_source"]
+    assert (room["source_name"], room["count"]) == ("ห้องโลหะ 3", 2)
+
+    def numbers(**params):
+        items = client.get("/api/location-match-candidates", params=params).json()["items"]
+        return [item["registration_no"] for item in items]
+
+    assert numbers(title="match") == ["99/1/2564"]
+    assert numbers(title="conflict") == ["99/2/2564"]
+    assert numbers(q="2/25") == ["99/2/2564"]
+    assert numbers(location_source_id=room["source_id"], limit=1, offset=1) == ["99/2/2564"]
+    assert numbers(location_source_id=999) == []
+
+
+def test_bulk_review_saves_each_pair_and_reports_refusals(admin_client, pilot, session):
+    response = admin_client.post("/api/admin/location-match-reviews/bulk", json={
+        "decision": "approved",
+        "note": "ตรวจตามรายการห้องแล้ว",
+        "pairs": [
+            {"object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_a"].id},
+            {"object_record_id": pilot["object_b"].id, "location_record_id": pilot["shelf_b"].id},
+            {"object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_b"].id},  # numbers differ
+        ],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["saved"] == 2
+    assert [item["reason"] for item in body["refused"]] == [
+        "เลขทะเบียนของสองระเบียนไม่ตรงกัน จึงไม่สามารถบันทึกผลการตรวจได้"
+    ]
+    assert admin_client.get("/api/location-match-candidates").json()["total"] == 0
+    reviews = admin_client.get("/api/location-match-reviews").json()["items"]
+    assert {item["note"] for item in reviews} == {"ตรวจตามรายการห้องแล้ว"}
+    actions = session.scalars(select(AuditLog.action)).all()
+    assert actions == ["review_location_match", "review_location_match"]
+
+
+def test_bulk_review_needs_an_administrator(client, pilot):
+    pair = {"object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_a"].id}
+    response = client.post("/api/admin/location-match-reviews/bulk", json={"decision": "approved", "pairs": [pair]})
+    assert response.status_code == 401
+
+
+def test_bulk_review_accepts_at_most_200_pairs(admin_client, pilot):
+    pair = {"object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_a"].id}
+    too_many = {"decision": "approved", "pairs": [pair] * 201}
+    assert admin_client.post("/api/admin/location-match-reviews/bulk", json=too_many).status_code == 422

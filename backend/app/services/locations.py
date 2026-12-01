@@ -16,6 +16,7 @@ locations is a *location conflict* for staff to resolve.
 import re
 import unicodedata
 from collections import Counter
+from datetime import datetime
 from typing import NamedTuple
 
 from sqlalchemy import func, or_, select
@@ -29,6 +30,7 @@ from ..normalization import (
     normalise_header,
     normalise_registration_no,
 )
+from .audit import add_audit
 from .cache import cached_for_records
 from .records import record_summary
 
@@ -188,8 +190,26 @@ def location_review_summary(review: LocationMatchReview, object_record: Record, 
     }
 
 
-def match_candidates(session: Session, source_id: int | None, limit: int) -> dict:
-    """Pairs with matching registration numbers that no one has reviewed yet."""
+TITLE_FILTERS = ("match", "conflict")
+
+
+def match_candidates(
+    session: Session,
+    source_id: int | None,
+    limit: int,
+    offset: int = 0,
+    location_source_id: int | None = None,
+    title: str | None = None,
+    q: str | None = None,
+) -> dict:
+    """Pairs with matching registration numbers that no one has reviewed yet.
+
+    ``source_id`` keeps only rows of one source on both sides (older behaviour);
+    ``location_source_id`` keeps pairs whose storage row comes from that source;
+    ``title`` is "match" or "conflict"; ``q`` matches part of the registration.
+    ``counts`` describe every pending pair before these three filters, so the
+    page can show how many pairs each choice would give.
+    """
     index = location_index(session)
     reviewed_pairs = set(session.execute(
         select(LocationMatchReview.object_record_id, LocationMatchReview.location_record_id)
@@ -205,10 +225,30 @@ def match_candidates(session: Session, source_id: int | None, limit: int) -> dic
         for object_row in object_rows:
             for location_row in location_rows:
                 if (object_row.id, location_row.id) not in reviewed_pairs:
-                    pairs.append((registration_no, object_row, location_row))
+                    conflict = titles_conflict(object_row.title_description, location_row.title_description)
+                    pairs.append((registration_no, object_row, location_row, conflict))
 
-    shown = pairs[:limit]
-    record_ids = {row.id for _, object_row, location_row in shown for row in (object_row, location_row)}
+    by_source = Counter(location_row.source_id for _, _, location_row, _ in pairs)
+    names = dict(session.execute(select(DataSource.id, DataSource.name)).all()) if by_source else {}
+    counts = {
+        "all": len(pairs),
+        "title_conflict": sum(conflict for *_, conflict in pairs),
+        "by_location_source": [
+            {"source_id": source, "source_name": names.get(source), "count": count}
+            for source, count in sorted(by_source.items(), key=lambda item: names.get(item[0]) or "")
+        ],
+    }
+
+    query = re.sub(r"\s+", "", q or "").upper()
+    filtered = [
+        pair for pair in pairs
+        if (not location_source_id or pair[2].source_id == location_source_id)
+        and (title != "match" or not pair[3])
+        and (title != "conflict" or pair[3])
+        and (not query or query in pair[0])
+    ]
+    shown = filtered[offset:offset + limit]
+    record_ids = {row.id for _, object_row, location_row, _ in shown for row in (object_row, location_row)}
     records = {
         record.id: record
         for record in session.scalars(
@@ -220,16 +260,68 @@ def match_candidates(session: Session, source_id: int | None, limit: int) -> dic
             "registration_no": registration_no,
             "object_record": record_summary(records[object_row.id]),
             "location_record": {**record_summary(records[location_row.id]), "location": location_row.location},
-            "title_conflict": titles_conflict(object_row.title_description, location_row.title_description),
+            "title_conflict": conflict,
             "requires_review": True,
         }
-        for registration_no, object_row, location_row in shown
+        for registration_no, object_row, location_row, conflict in shown
     ]
     return {
-        "total": len(pairs),
+        "total": len(filtered),
+        "offset": offset,
         "items": items,
+        "counts": counts,
         "message": "รายการนี้เป็นเพียงข้อเสนอการจับคู่ ยังไม่เปลี่ยนข้อมูลตำแหน่งของวัตถุ",
     }
+
+
+class ReviewError(ValueError):
+    """A pair that cannot be reviewed; ``status_code`` suits an HTTP reply."""
+
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def record_review(
+    session: Session, object_record_id: int, location_record_id: int, decision: str, note: str | None,
+) -> tuple[LocationMatchReview, Record, Record]:
+    """Save one staff decision about a pair and audit it; the caller commits.
+
+    Deciding again on the same pair updates the earlier decision.
+    """
+    object_record = session.get(Record, object_record_id)
+    location_record = session.get(Record, location_record_id)
+    if object_record is None or location_record is None:
+        raise ReviewError(404, "ไม่พบระเบียนที่ใช้ตรวจการจับคู่")
+    object_key = normalise_registration_no(object_record.registration_no)
+    if not object_key or object_key != normalise_registration_no(location_record.registration_no):
+        raise ReviewError(422, "เลขทะเบียนของสองระเบียนไม่ตรงกัน จึงไม่สามารถบันทึกผลการตรวจได้")
+    if record_location(location_record) is None:
+        raise ReviewError(422, "ระเบียนที่เลือกไม่มีข้อมูลตำแหน่งจากต้นทาง")
+
+    review = session.scalar(select(LocationMatchReview).where(
+        LocationMatchReview.object_record_id == object_record.id,
+        LocationMatchReview.location_record_id == location_record.id,
+    ))
+    before = None
+    if review is None:
+        review = LocationMatchReview(object_record_id=object_record.id, location_record_id=location_record.id)
+        session.add(review)
+        session.flush()
+    else:
+        before = {"decision": review.decision, "note": review.note}
+    review.decision = decision
+    review.note = clean_multiline_text(note)
+    review.reviewed_at = datetime.now()
+    session.flush()
+    add_audit(session, "review_location_match", review.id, before, {
+        "decision": review.decision,
+        "note": review.note,
+        "object_record_id": object_record.id,
+        "location_record_id": location_record.id,
+        "registration_no": object_record.registration_no,
+    }, entity_type="location_match_review")
+    return review, object_record, location_record
 
 
 def _empty_source_summary(source_id: int, source_name: str | None) -> dict:

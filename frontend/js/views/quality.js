@@ -1,6 +1,6 @@
 // Data quality: import issues, the location match report, and the location review queue.
 import { adminFetch, fetchAdminSession } from "../api.js";
-import { $, compact, escapeHtml, renderMetric } from "../core/dom.js";
+import { $, compact, escapeHtml, renderMetric, setBusy } from "../core/dom.js";
 
 function renderSelectOptions(items, selectedValue = "") {
   return items
@@ -30,7 +30,12 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
           <button class="small secondary" data-location-match-reject="${candidate.object_record.id}:${candidate.location_record.id}">ไม่ใช่รายการเดียวกัน</button>
         </div>`
       : `<span class="muted">เข้าสู่ระบบผู้ดูแลเพื่อบันทึกผลตรวจ</span>`;
+    const pair = `${candidate.object_record.id}:${candidate.location_record.id}`;
+    const select = isAdmin
+      ? `<input type="checkbox" data-match-pair="${pair}" aria-label="เลือกคู่ ${escapeHtml(candidate.registration_no)}">`
+      : "";
     return `<tr>
+      <td class="match-select-column">${select}</td>
       <td><strong>${escapeHtml(candidate.registration_no)}</strong></td>
       <td>${renderLocationRecord(candidate.object_record)}</td>
       <td>${renderLocationRecord(candidate.location_record, candidate.location_record.location)}</td>
@@ -283,23 +288,104 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     bindActions("#conflicts-body");
   }
 
+  let matchOffset = 0;
+
+  function matchParams() {
+    const params = new URLSearchParams({ offset: String(matchOffset), limit: $("#match-page-size").value });
+    const source = $("#match-source-filter").value;
+    const title = $("#match-title-filter").value;
+    const query = $("#match-query").value.trim();
+    if (source) params.set("location_source_id", source);
+    if (title) params.set("title", title);
+    if (query) params.set("q", query);
+    return params;
+  }
+
+  function renderMatchSourceOptions(counts) {
+    const select = $("#match-source-filter");
+    const selected = select.value;
+    const options = counts.by_location_source
+      .map((item) => `<option value="${item.source_id}">${escapeHtml(item.source_name || `แหล่ง #${item.source_id}`)} (${item.count.toLocaleString()})</option>`)
+      .join("");
+    select.innerHTML = `<option value="">ทุกแหล่ง (${counts.all.toLocaleString()})</option>${options}`;
+    select.value = [...select.options].some((option) => option.value === selected) ? selected : "";
+  }
+
+  function selectedPairs() {
+    return [...document.querySelectorAll("#location-match-body [data-match-pair]:checked")].map((box) => {
+      const [objectRecordId, locationRecordId] = box.dataset.matchPair.split(":").map(Number);
+      return { object_record_id: objectRecordId, location_record_id: locationRecordId };
+    });
+  }
+
+  function updateSelectedCount() {
+    const count = selectedPairs().length;
+    $("#match-selected-count").textContent = count ? `เลือก ${count.toLocaleString()} คู่` : "ยังไม่ได้เลือก";
+    $("#match-bulk-approve").disabled = !count;
+    $("#match-bulk-reject").disabled = !count;
+  }
+
   async function loadCandidates({ countOnly = false } = {}) {
     if (!countOnly) $("#location-match-summary").textContent = "กำลังโหลดคู่ที่รอตรวจ…";
     const matches = await fetchJson(
-      `/api/location-match-candidates?limit=${countOnly ? 1 : 100}`,
+      countOnly ? "/api/location-match-candidates?limit=1" : `/api/location-match-candidates?${matchParams()}`,
       "ไม่สามารถโหลดรายการตรวจการเชื่อมตำแหน่งได้",
     );
-    metricValues.pending = matches.total;
+    metricValues.pending = matches.counts.all;
     renderMetrics();
-    setPanelCount("candidates", `รอตรวจ ${matches.total.toLocaleString()} คู่`);
+    setPanelCount("candidates", `รอตรวจ ${matches.counts.all.toLocaleString()} คู่`);
     if (countOnly) return;
-    $("#location-match-summary").textContent = matches.total
-      ? `พบ ${matches.total.toLocaleString()} คู่ที่รอตรวจ · แสดงสูงสุด 100 คู่ · ${matches.message}`
-      : matches.message;
+    renderMatchSourceOptions(matches.counts);
+    const pageSize = Number($("#match-page-size").value);
+    const first = matches.total ? matches.offset + 1 : 0;
+    const last = matches.offset + matches.items.length;
+    let summary = matches.message;
+    if (matches.total) {
+      summary = `ตรงตัวกรอง ${matches.total.toLocaleString()} คู่ จากที่รอตรวจ ${matches.counts.all.toLocaleString()} คู่`
+        + ` · ชื่อไม่ตรงกัน ${matches.counts.title_conflict.toLocaleString()} คู่ · ${matches.message}`;
+    } else if (matches.counts.all) {
+      summary = "ไม่มีคู่ที่ตรงตัวกรองนี้";
+    }
+    $("#location-match-summary").textContent = summary;
     $("#location-match-body").innerHTML = matches.items
       .map((candidate) => renderLocationMatch(candidate, isAdmin))
-      .join("") || `<tr><td colspan="5" class="muted">ยังไม่มีคู่ข้อมูลที่พร้อมให้ตรวจ โปรดนำเข้าทั้งทะเบียนหลักและข้อมูลตำแหน่งก่อน</td></tr>`;
+      .join("") || `<tr><td colspan="6" class="muted">ไม่มีคู่ที่รอตรวจในเงื่อนไขนี้</td></tr>`;
+    $("#match-page-label").textContent = matches.total
+      ? `คู่ที่ ${first.toLocaleString()}–${last.toLocaleString()} จาก ${matches.total.toLocaleString()}`
+      : "";
+    $("#match-previous").disabled = matches.offset === 0;
+    $("#match-next").disabled = matches.offset + pageSize >= matches.total;
+    $("#match-bulk-bar").hidden = !isAdmin || !matches.items.length;
+    $("#match-select-all").checked = false;
+    updateSelectedCount();
     bindActions("#location-match-body");
+  }
+
+  async function reviewSelected(decision) {
+    const pairs = selectedPairs();
+    if (!pairs.length) return;
+    const action = decision === "approved" ? "อนุมัติการเชื่อม" : "ระบุว่าไม่ใช่รายการเดียวกัน";
+    const question = `ยืนยัน${action} ${pairs.length.toLocaleString()} คู่ที่เลือกใช่หรือไม่? `
+      + "ระบบบันทึกผลและประวัติแยกทีละคู่ ยกเลิกภายหลังได้ และไม่แก้ Excel ต้นทาง";
+    if (!window.confirm(question)) return;
+    const button = $(decision === "approved" ? "#match-bulk-approve" : "#match-bulk-reject");
+    const restore = setBusy(button, "กำลังบันทึก…");
+    try {
+      const result = await adminFetch("/api/admin/location-match-reviews/bulk", {
+        method: "POST",
+        body: JSON.stringify({ decision, note: $("#match-note").value.trim() || null, pairs }),
+      });
+      if (result.refused.length) {
+        const reasons = result.refused.slice(0, 10).map((item) => item.reason).join("\n");
+        window.alert(`บันทึกแล้ว ${result.saved.toLocaleString()} คู่ · บันทึกไม่ได้ ${result.refused.length.toLocaleString()} คู่:\n${reasons}`);
+      }
+      $("#match-note").value = "";
+      await Promise.all([loadDataQuality(), loadAudit()]);
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      restore();
+    }
   }
 
   async function loadReviewed({ countOnly = false } = {}) {
@@ -409,6 +495,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
           object_record_id: Number(objectRecordId),
           location_record_id: Number(locationRecordId),
           decision,
+          note: $("#match-note").value.trim() || null,
         }),
       });
       await Promise.all([loadDataQuality(), loadCatalog(), loadAudit()]);
@@ -432,6 +519,30 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       event.preventDefault();
       loadPanel("issues");
     });
+    $("#match-filter-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      matchOffset = 0;
+      loadPanel("candidates");
+    });
+    $("#match-previous").addEventListener("click", () => {
+      matchOffset = Math.max(0, matchOffset - Number($("#match-page-size").value));
+      loadPanel("candidates");
+    });
+    $("#match-next").addEventListener("click", () => {
+      matchOffset += Number($("#match-page-size").value);
+      loadPanel("candidates");
+    });
+    $("#match-select-all").addEventListener("change", (event) => {
+      document.querySelectorAll("#location-match-body [data-match-pair]").forEach((box) => {
+        box.checked = event.target.checked;
+      });
+      updateSelectedCount();
+    });
+    $("#location-match-body").addEventListener("change", (event) => {
+      if (event.target.matches("[data-match-pair]")) updateSelectedCount();
+    });
+    $("#match-bulk-approve").addEventListener("click", () => reviewSelected("approved"));
+    $("#match-bulk-reject").addEventListener("click", () => reviewSelected("rejected"));
     $("#data-request-download").addEventListener("click", () => {
       // The browser downloads the file; building it takes a few seconds on the full data.
       window.location.href = "/api/admin/reports/data-request.xlsx";

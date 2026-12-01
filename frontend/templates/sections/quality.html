@@ -84,12 +84,33 @@
       <span><strong>ตรวจการเชื่อมตำแหน่งจัดเก็บ</strong><span class="muted">คู่ที่เลขทะเบียนตรงกันและรอเจ้าหน้าที่อนุมัติ การอนุมัติไม่รวมข้อมูลต้นทางเข้าด้วยกัน</span></span>
       <span class="quality-panel-count" data-quality-count="candidates"></span>
     </summary>
+    <form id="match-filter-form" class="filters match-filters">
+      <label>แหล่งตำแหน่ง<select id="match-source-filter"><option value="">ทุกแหล่ง</option></select></label>
+      <label>ชื่อวัตถุสองฝั่ง<select id="match-title-filter">
+        <option value="">ทั้งหมด</option><option value="match">ตรงกัน</option><option value="conflict">ไม่ตรงกัน</option>
+      </select></label>
+      <label>เลขทะเบียน<input id="match-query" maxlength="100" placeholder="เช่น 99/1186" /></label>
+      <label>ต่อหน้า<select id="match-page-size"><option>50</option><option selected>100</option><option>200</option></select></label>
+      <button type="submit">กรอง</button>
+    </form>
     <p id="location-match-summary" class="muted"></p>
+    <div id="match-bulk-bar" class="match-bulk-bar" hidden>
+      <label class="checkbox"><input id="match-select-all" type="checkbox" />เลือกทั้งหน้า</label>
+      <input id="match-note" maxlength="2000" placeholder="หมายเหตุ/เหตุผล (ไม่บังคับ) บันทึกกับทุกคู่ที่กดในครั้งนี้" />
+      <button id="match-bulk-approve" type="button">อนุมัติที่เลือก</button>
+      <button id="match-bulk-reject" type="button" class="secondary">ไม่ใช่รายการเดียวกัน (ที่เลือก)</button>
+      <span id="match-selected-count" class="muted"></span>
+    </div>
     <div class="table-wrap">
       <table class="quality-table location-match-table">
-        <thead><tr><th>เลขทะเบียน</th><th>ข้อมูลวัตถุ</th><th>ตำแหน่งที่เสนอ</th><th>ข้อควรตรวจ</th><th>การตัดสินใจ</th></tr></thead>
+        <thead><tr><th class="match-select-column"></th><th>เลขทะเบียน</th><th>ข้อมูลวัตถุ</th><th>ตำแหน่งที่เสนอ</th><th>ข้อควรตรวจ</th><th>การตัดสินใจ</th></tr></thead>
         <tbody id="location-match-body"></tbody>
       </table>
+    </div>
+    <div class="pagination match-pagination">
+      <button id="match-previous" type="button" class="secondary">ก่อนหน้า</button>
+      <span id="match-page-label"></span>
+      <button id="match-next" type="button">ถัดไป</button>
     </div>
   </details>
 

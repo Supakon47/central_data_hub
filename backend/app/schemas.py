@@ -69,3 +69,20 @@ class LocationMatchReviewMutation(BaseModel):
     location_record_id: int = Field(gt=0)
     decision: str = Field(pattern="^(approved|rejected)$")
     note: str | None = Field(default=None, max_length=2000)
+
+
+class LocationPair(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    object_record_id: int = Field(gt=0)
+    location_record_id: int = Field(gt=0)
+
+
+class LocationMatchBulkReview(BaseModel):
+    """One staff decision applied to several reviewed pairs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pairs: list[LocationPair] = Field(min_length=1, max_length=200)
+    decision: str = Field(pattern="^(approved|rejected)$")
+    note: str | None = Field(default=None, max_length=2000)

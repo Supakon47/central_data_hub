@@ -1,14 +1,11 @@
 """Reviewing links between object records and storage-location records."""
 
-from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, Query
 
 from ..dependencies import AdminDep, SessionDep
-from ..models import LocationMatchReview, Record
-from ..normalization import clean_multiline_text, normalise_registration_no
-from ..schemas import LocationMatchReviewMutation
+from ..models import LocationMatchReview
+from ..schemas import LocationMatchBulkReview, LocationMatchReviewMutation
 from ..services import locations
 from ..services.audit import add_audit
 
@@ -19,10 +16,16 @@ router = APIRouter(tags=["location matching"])
 def list_location_match_candidates(
     session: SessionDep,
     source_id: int | None = None,
+    location_source_id: int | None = None,
+    title: str | None = Query(default=None, pattern="^(match|conflict)$"),
+    q: str | None = Query(default=None, max_length=100),
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict:
     """Find reviewable links; this endpoint never creates a relationship."""
-    return locations.match_candidates(session, source_id, limit)
+    return locations.match_candidates(
+        session, source_id, limit, offset=offset, location_source_id=location_source_id, title=title, q=q,
+    )
 
 
 @router.get("/api/location-match-report")
@@ -46,48 +49,38 @@ def list_location_match_reviews(session: SessionDep, limit: int = Query(default=
 @router.post("/api/admin/location-match-reviews")
 def review_location_match(payload: LocationMatchReviewMutation, session: SessionDep, _: AdminDep) -> dict:
     """Approve or reject one proposed relationship without merging source rows."""
-    object_record = session.get(Record, payload.object_record_id)
-    location_record = session.get(Record, payload.location_record_id)
-    if object_record is None or location_record is None:
-        raise HTTPException(status_code=404, detail="ไม่พบระเบียนที่ใช้ตรวจการจับคู่")
-    object_key = normalise_registration_no(object_record.registration_no)
-    location_key = normalise_registration_no(location_record.registration_no)
-    if not object_key or object_key != location_key:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="เลขทะเบียนของสองระเบียนไม่ตรงกัน จึงไม่สามารถบันทึกผลการตรวจได้",
+    try:
+        review, object_record, location_record = locations.record_review(
+            session, payload.object_record_id, payload.location_record_id, payload.decision, payload.note,
         )
-    if locations.record_location(location_record) is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="ระเบียนที่เลือกไม่มีข้อมูลตำแหน่งจากต้นทาง",
-        )
-
-    review = session.scalar(select(LocationMatchReview).where(
-        LocationMatchReview.object_record_id == object_record.id,
-        LocationMatchReview.location_record_id == location_record.id,
-    ))
-    before = None
-    if review is None:
-        review = LocationMatchReview(object_record_id=object_record.id, location_record_id=location_record.id)
-        session.add(review)
-        session.flush()
-    else:
-        before = {"decision": review.decision, "note": review.note}
-    review.decision = payload.decision
-    review.note = clean_multiline_text(payload.note)
-    review.reviewed_at = datetime.now()
-    session.flush()
-    after = {
-        "decision": review.decision,
-        "note": review.note,
-        "object_record_id": object_record.id,
-        "location_record_id": location_record.id,
-        "registration_no": object_record.registration_no,
-    }
-    add_audit(session, "review_location_match", review.id, before, after, entity_type="location_match_review")
+    except locations.ReviewError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
     session.commit()
     return locations.location_review_summary(review, object_record, location_record)
+
+
+@router.post("/api/admin/location-match-reviews/bulk")
+def review_location_matches(payload: LocationMatchBulkReview, session: SessionDep, _: AdminDep) -> dict:
+    """Record one decision for many pairs at once; each pair is checked and audited on its own.
+
+    Pairs that cannot be reviewed are listed with the reason; the rest are saved.
+    """
+    saved, refused = 0, []
+    for pair in payload.pairs:
+        try:
+            # record_review checks the pair before writing, so a refused pair leaves nothing behind.
+            locations.record_review(
+                session, pair.object_record_id, pair.location_record_id, payload.decision, payload.note,
+            )
+            saved += 1
+        except locations.ReviewError as error:
+            refused.append({
+                "object_record_id": pair.object_record_id,
+                "location_record_id": pair.location_record_id,
+                "reason": str(error),
+            })
+    session.commit()
+    return {"decision": payload.decision, "saved": saved, "refused": refused}
 
 
 @router.delete("/api/admin/location-match-reviews/{review_id}")
