@@ -10,6 +10,7 @@ from ..record_images import image_summary
 from ..services import filters
 from ..services.cache import cached_for_records
 from ..services.locations import approved_locations, record_location
+from ..services.placement import STATUSES, Placements
 from ..services.records import record_summary
 
 router = APIRouter(tags=["records"])
@@ -33,6 +34,8 @@ def list_records(
     attention: str | None = Query(default=None, pattern="^(data_check|photographed|antique|storage)$"),
     has_description: bool | None = None,
     has_image: bool | None = None,
+    placement: str | None = Query(default=None, pattern=f"^({'|'.join(STATUSES)})$"),
+    room_id: int | None = None,
     sort_by: str = Query(default="registration", pattern="^(registration|source)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=PAGE_SIZE_MAX),
@@ -46,21 +49,43 @@ def list_records(
         has_description=has_description, has_image=has_image,
     )
     statement = filters.apply_record_filters(select(Record).join(Record.source), record_filters)
-    total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
     order_by = (
         (Record.source_sheet, Record.source_row_number, Record.id)
         if sort_by == "source"
         else (Record.registration_no, Record.id)
     )
-    records = session.scalars(
-        statement.order_by(*order_by).offset((page - 1) * page_size).limit(page_size)
-    ).all()
+    placements = Placements(session)
+    offset = (page - 1) * page_size
+    if placement or room_id:
+        # Placement comes from reviews and storage lists, not columns, so filter the ordered ids here.
+        if record_filters == filters.RecordFilters():
+            # Sorting every record is the slow part, so the full order is reused until the data changes.
+            ordered = cached_for_records(
+                session, f"record_order:{sort_by}",
+                lambda: tuple(session.scalars(select(Record.id).order_by(*order_by))),
+            )
+        else:
+            ordered = session.scalars(statement.with_only_columns(Record.id).order_by(*order_by))
+        ids = [record_id for record_id in ordered if placements.matches(record_id, placement, room_id)]
+        total = len(ids)
+        page_ids = ids[offset:offset + page_size]
+        by_id = {record.id: record for record in session.scalars(select(Record).where(Record.id.in_(page_ids)))}
+        records = [by_id[record_id] for record_id in page_ids]
+    else:
+        total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        records = session.scalars(statement.order_by(*order_by).offset(offset).limit(page_size)).all()
     return {
-        "items": [record_summary(record) for record in records],
+        "items": [{**record_summary(record), "placement": placements.summary(record.id)} for record in records],
         "total": total,
         "page": page,
         "page_size": page_size,
     }
+
+
+@router.get("/api/placement-options")
+def placement_options(session: SessionDep) -> dict:
+    """Rooms and placement statuses with how many records each would show."""
+    return Placements(session).options(session.scalars(select(Record.id)))
 
 
 @router.get("/api/filter-options")
@@ -92,4 +117,5 @@ def get_record(record_id: int, session: SessionDep) -> dict:
         # The record's own storage location when its source is a storage-room list.
         "location": record_location(record),
         "linked_locations": approved_locations(session, record),
+        "placement": Placements(session).summary(record.id),
     }

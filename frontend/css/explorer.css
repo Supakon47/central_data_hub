@@ -144,3 +144,55 @@ html[data-theme="dark"] .record-tags span {
   color: var(--muted);
   font-size: 1.25rem;
 }
+.record-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 10px 0 0;
+  font-size: .82rem;
+  min-width: 0;
+}
+.place-text {
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.place-more {
+  color: var(--muted);
+  font-weight: 400;
+}
+.place-status {
+  flex: none;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: .74rem;
+  border: 1px solid transparent;
+}
+.place-confirmed,
+.place-listed {
+  color: var(--badge-ink);
+  background: var(--brand-soft);
+}
+.place-confirmed::before {
+  content: "✓ ";
+}
+.place-pending {
+  color: var(--warning-ink);
+  background: var(--warning-soft);
+}
+.place-conflict {
+  color: var(--danger-ink);
+  background: var(--danger-soft);
+}
+.place-unknown {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--line);
+}
+.record-place + .record-source {
+  margin-top: 4px;
+}

@@ -3,6 +3,23 @@ import { getJson } from "../api.js";
 import { $, badge, compact, escapeHtml } from "../core/dom.js";
 import { state } from "../core/state.js";
 
+// Room and position, with a status badge saying how sure the placement is.
+function renderPlacement(placement) {
+  if (!placement) return "";
+  const [first, ...others] = placement.places;
+  const place = first
+    ? [first.room, first.position].filter(Boolean).map(escapeHtml).join(" · ")
+    : "";
+  const more = others.length ? ` <span class="place-more">+${others.length} ที่</span>` : "";
+  const title = placement.places
+    .map((item) => [item.room, item.position].filter(Boolean).join(" · "))
+    .join("\n");
+  return `<p class="record-place" title="${escapeHtml(title)}">
+    <span class="place-status place-${placement.status}">${escapeHtml(placement.label)}</span>
+    ${place ? `<span class="place-text">${place}${more}</span>` : ""}
+  </p>`;
+}
+
 function renderRecordRow(record) {
   const thumbnail = record.image_url
     ? `<img class="record-thumbnail" src="${escapeHtml(record.image_url)}" alt="" loading="lazy">`
@@ -20,6 +37,7 @@ function renderRecordRow(record) {
     <td>${compact(record.material)}</td>
     <td>${compact(record.period)}</td>
     <td>${badge(record.status_data_check)}</td>
+    <td>${renderPlacement(record.placement)}</td>
     <td>${escapeHtml(record.source_sheet)}</td>
   </tr>`;
 }
@@ -34,6 +52,7 @@ function renderRecordCard(record) {
       <p class="record-accession">${compact(record.registration_no, "ไม่มีเลขทะเบียน")}</p>
       <h3>${compact(record.title_description, "ไม่ระบุรายการ")}</h3>
       <div class="record-tags"><span>${compact(record.material, "ไม่ระบุชนิด")}</span><span>${compact(record.period, "ไม่ระบุอายุสมัย")}</span></div>
+      ${renderPlacement(record.placement)}
       <p class="record-source">${escapeHtml(record.source_sheet || record.source_name || "ไม่ระบุแหล่งข้อมูล")}</p>
     </div>
   </article>`;
@@ -66,6 +85,8 @@ export function createExplorerController({ navigate }) {
       "status_photographed",
       "status_antique",
       "status_storage",
+      "room_id",
+      "placement",
       "has_description",
       "has_image",
       "sort_by",
@@ -88,7 +109,11 @@ export function createExplorerController({ navigate }) {
   }
 
   async function loadFilterOptions() {
-    const [data, filterData] = await Promise.all([getJson("/api/dashboard"), getJson("/api/filter-options")]);
+    const [data, filterData, placementData] = await Promise.all([
+      getJson("/api/dashboard"),
+      getJson("/api/filter-options"),
+      getJson("/api/placement-options"),
+    ]);
     setOptions("#sheet-filter", data.by_source_sheet);
     setOptions("#year-filter", filterData.registration_years);
     setOptions("#check-filter", data.by_data_check);
@@ -97,6 +122,8 @@ export function createExplorerController({ navigate }) {
     setOptions("#storage-filter", data.by_storage);
     setOptions("#material-filter", filterData.material_groups, "value");
     setOptions("#period-filter", filterData.period_groups, "value");
+    setOptions("#room-filter", placementData.rooms, "value");
+    setOptions("#placement-filter", placementData.statuses, "value");
   }
 
   async function loadRecords() {
@@ -106,7 +133,7 @@ export function createExplorerController({ navigate }) {
     $("#result-summary").textContent =
       `พบ ${data.total.toLocaleString()} ระเบียน${state.explorerContextLabel ? ` · ${state.explorerContextLabel}` : ""}`;
     $("#records-body").innerHTML = data.items.map(renderRecordRow).join("")
-      || `<tr><td colspan="7" class="muted">ไม่พบข้อมูลตามเงื่อนไข</td></tr>`;
+      || `<tr><td colspan="8" class="muted">ไม่พบข้อมูลตามเงื่อนไข</td></tr>`;
     $("#records-cards").innerHTML = data.items.map(renderRecordCard).join("")
       || `<p class="muted">ไม่พบข้อมูลตามเงื่อนไข</p>`;
     $("#page-label").textContent = `หน้า ${state.page} จาก ${Math.max(1, Math.ceil(data.total / state.pageSize))}`;

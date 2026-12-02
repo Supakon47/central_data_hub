@@ -40,26 +40,20 @@ function renderLinkedLocations(locations, isAdmin) {
   }).join("")}</ul>`;
 }
 
-// Where the object is stored: the record's own location when it comes from a
-// storage-room list, otherwise the locations staff approved for it.
-function storageLocations(record) {
-  if (record.location?.value) {
-    return [{ room: record.source_name, shelf: record.location.value }];
-  }
-  return (record.linked_locations || [])
-    .filter((item) => item.location?.value)
-    .map((item) => ({ room: item.source?.source_name, shelf: item.location.value }));
-}
+const PLACEMENT_NOTES = {
+  pending: "มีเลขทะเบียนตรงกับบัญชีห้องคลัง แต่ยังไม่มีผู้ตรวจยืนยันคู่",
+  conflict: "เลขทะเบียนนี้ถูกบันทึกไว้มากกว่า 1 ตำแหน่ง ต้องตรวจว่าอยู่ที่ใดจริง",
+};
 
+// Where the object is stored, and how sure that is (see services/placement.py).
 function storageFields(record) {
-  const locations = storageLocations(record);
-  if (!locations.length) {
-    return [["ห้องจัดเก็บ", null], ["ชั้นวาง", null]];
-  }
-  const unique = (values) => [...new Set(values.filter(Boolean))].join("\n");
+  const placement = record.placement || { label: null, places: [] };
+  const unique = (values) => [...new Set(values.filter(Boolean))].join("\n") || null;
+  const note = PLACEMENT_NOTES[placement.status];
   return [
-    ["ห้องจัดเก็บ", unique(locations.map((item) => item.room))],
-    ["ชั้นวาง", unique(locations.map((item) => item.shelf))],
+    ["สถานะที่เก็บ", placement.label && (note ? `${placement.label}: ${note}` : placement.label)],
+    ["ห้องจัดเก็บ", unique(placement.places.map((item) => item.room))],
+    ["ชั้นวาง", unique(placement.places.map((item) => item.position))],
   ];
 }
 
