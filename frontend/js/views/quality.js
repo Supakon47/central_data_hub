@@ -11,6 +11,29 @@ function renderSelectOptions(items, selectedValue = "") {
     .join("");
 }
 
+// Location pairs ticked for one bulk decision, as "objectId:locationId". Kept across pages,
+// filters and tabs, and in sessionStorage so a reload of this browser tab keeps them too.
+const SELECTED_MATCHES_KEY = "central-data-hub:selected-location-pairs";
+const BULK_REVIEW_LIMIT = 200; // schemas.LocationMatchBulkReview.pairs max_length
+const selectedMatches = new Set(readSelectedMatches());
+
+function readSelectedMatches() {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(SELECTED_MATCHES_KEY) || "[]");
+    return Array.isArray(saved) ? saved.filter((pair) => /^\d+:\d+$/.test(pair)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSelectedMatches() {
+  try {
+    window.sessionStorage.setItem(SELECTED_MATCHES_KEY, JSON.stringify([...selectedMatches]));
+  } catch {
+    // Storage can be full or blocked; the selection still lasts until the page is reloaded.
+  }
+}
+
 export function createQualityController({ bindRecordLinks, loadAudit, loadCatalog }) {
   function renderLocationRecord(record, location = null) {
     const source = `${record.source_name || "ไม่ทราบแหล่งข้อมูล"} / ${record.source_sheet || "-"}`;
@@ -31,8 +54,9 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
         </div>`
       : `<span class="muted">เข้าสู่ระบบผู้ดูแลเพื่อบันทึกผลตรวจ</span>`;
     const pair = `${candidate.object_record.id}:${candidate.location_record.id}`;
+    const checked = selectedMatches.has(pair) ? " checked" : "";
     const select = isAdmin
-      ? `<input type="checkbox" data-match-pair="${pair}" aria-label="เลือกคู่ ${escapeHtml(candidate.registration_no)}">`
+      ? `<input type="checkbox" data-match-pair="${pair}"${checked} aria-label="เลือกคู่ ${escapeHtml(candidate.registration_no)}">`
       : "";
     return `<tr>
       <td class="match-select-column">${select}</td>
@@ -313,17 +337,31 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   function selectedPairs() {
-    return [...document.querySelectorAll("#location-match-body [data-match-pair]:checked")].map((box) => {
-      const [objectRecordId, locationRecordId] = box.dataset.matchPair.split(":").map(Number);
+    return [...selectedMatches].map((pair) => {
+      const [objectRecordId, locationRecordId] = pair.split(":").map(Number);
       return { object_record_id: objectRecordId, location_record_id: locationRecordId };
     });
   }
 
+  // Tick or untick one pair; the choice is kept when the page, filter or tab changes.
+  function setPairSelected(pair, selected) {
+    if (selected) selectedMatches.add(pair);
+    else selectedMatches.delete(pair);
+  }
+
   function updateSelectedCount() {
-    const count = selectedPairs().length;
-    $("#match-selected-count").textContent = count ? `เลือก ${count.toLocaleString()} คู่` : "ยังไม่ได้เลือก";
+    saveSelectedMatches();
+    const count = selectedMatches.size;
+    const boxes = [...document.querySelectorAll("#location-match-body [data-match-pair]")];
+    const onPage = boxes.filter((box) => box.checked).length;
+    const elsewhere = count - onPage;
+    $("#match-selected-count").textContent = count
+      ? `เลือก ${count.toLocaleString()} คู่${elsewhere ? ` (อยู่หน้าอื่น ${elsewhere.toLocaleString()} คู่)` : ""}`
+      : "ยังไม่ได้เลือก";
     $("#match-bulk-approve").disabled = !count;
     $("#match-bulk-reject").disabled = !count;
+    $("#match-select-clear").hidden = !count;
+    $("#match-select-all").checked = boxes.length > 0 && onPage === boxes.length;
   }
 
   async function loadCandidates({ countOnly = false } = {}) {
@@ -356,8 +394,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       : "";
     $("#match-previous").disabled = matches.offset === 0;
     $("#match-next").disabled = matches.offset + pageSize >= matches.total;
-    $("#match-bulk-bar").hidden = !isAdmin || !matches.items.length;
-    $("#match-select-all").checked = false;
+    $("#match-bulk-bar").hidden = !isAdmin || (!matches.items.length && !selectedMatches.size);
     updateSelectedCount();
     bindActions("#location-match-body");
   }
@@ -372,18 +409,30 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const button = $(decision === "approved" ? "#match-bulk-approve" : "#match-bulk-reject");
     const restore = setBusy(button, "กำลังบันทึก…");
     try {
-      const result = await adminFetch("/api/admin/location-match-reviews/bulk", {
-        method: "POST",
-        body: JSON.stringify({ decision, note: $("#match-note").value.trim() || null, pairs }),
-      });
-      if (result.refused.length) {
-        const reasons = result.refused.slice(0, 10).map((item) => item.reason).join("\n");
-        window.alert(`บันทึกแล้ว ${result.saved.toLocaleString()} คู่ · บันทึกไม่ได้ ${result.refused.length.toLocaleString()} คู่:\n${reasons}`);
+      // The server takes up to 200 pairs per call; a selection from many pages goes in parts.
+      let saved = 0;
+      const refused = [];
+      const note = $("#match-note").value.trim() || null;
+      for (let start = 0; start < pairs.length; start += BULK_REVIEW_LIMIT) {
+        const part = pairs.slice(start, start + BULK_REVIEW_LIMIT);
+        const result = await adminFetch("/api/admin/location-match-reviews/bulk", {
+          method: "POST",
+          body: JSON.stringify({ decision, note, pairs: part }),
+        });
+        saved += result.saved;
+        refused.push(...result.refused);
+        part.forEach((pair) => selectedMatches.delete(`${pair.object_record_id}:${pair.location_record_id}`));
+        saveSelectedMatches();
+      }
+      if (refused.length) {
+        const reasons = refused.slice(0, 10).map((item) => item.reason).join("\n");
+        window.alert(`บันทึกแล้ว ${saved.toLocaleString()} คู่ · บันทึกไม่ได้ ${refused.length.toLocaleString()} คู่:\n${reasons}`);
       }
       $("#match-note").value = "";
       await Promise.all([loadDataQuality(), loadAudit()]);
     } catch (error) {
       window.alert(error.message);
+      await loadPanel("candidates");
     } finally {
       restore();
     }
@@ -500,6 +549,8 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
           note: $("#match-note").value.trim() || null,
         }),
       });
+      selectedMatches.delete(`${objectRecordId}:${locationRecordId}`);
+      saveSelectedMatches();
       await Promise.all([loadDataQuality(), loadCatalog(), loadAudit()]);
     } catch (error) {
       window.alert(error.message);
@@ -537,11 +588,21 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     $("#match-select-all").addEventListener("change", (event) => {
       document.querySelectorAll("#location-match-body [data-match-pair]").forEach((box) => {
         box.checked = event.target.checked;
+        setPairSelected(box.dataset.matchPair, box.checked);
       });
       updateSelectedCount();
     });
     $("#location-match-body").addEventListener("change", (event) => {
-      if (event.target.matches("[data-match-pair]")) updateSelectedCount();
+      if (!event.target.matches("[data-match-pair]")) return;
+      setPairSelected(event.target.dataset.matchPair, event.target.checked);
+      updateSelectedCount();
+    });
+    $("#match-select-clear").addEventListener("click", () => {
+      selectedMatches.clear();
+      document.querySelectorAll("#location-match-body [data-match-pair]").forEach((box) => {
+        box.checked = false;
+      });
+      updateSelectedCount();
     });
     $("#match-bulk-approve").addEventListener("click", () => reviewSelected("approved"));
     $("#match-bulk-reject").addEventListener("click", () => reviewSelected("rejected"));
