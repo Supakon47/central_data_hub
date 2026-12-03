@@ -67,10 +67,16 @@
   color: var(--muted);
   font-size: 12px;
 }
+/* Six cards: one row of six, then rows of three or two, so no row is left half empty. */
 .follow-up-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
+}
+@media (max-width: 1200px) {
+  .follow-up-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .follow-up-card {
   display: grid;
@@ -326,7 +332,7 @@
     flex-direction: column;
   }
   .follow-up-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dashboard-panel-process {
     grid-template-columns: 1fr;
@@ -345,4 +351,9 @@
 }
 .follow-up-overdue strong {
   color: var(--danger);
+}
+@media (max-width: 480px) {
+  .follow-up-list {
+    grid-template-columns: 1fr;
+  }
 }
