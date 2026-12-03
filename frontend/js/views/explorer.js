@@ -1,8 +1,20 @@
 // Data Explorer: search, filter and page through records as cards or a table.
-import { getJson } from "../api.js";
-import { $, badge, compact, escapeHtml } from "../core/dom.js";
+import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
+import { $, badge, compact, escapeHtml, showMessage } from "../core/dom.js";
 import { state } from "../core/state.js";
-import { formatDate } from "./movements.js";
+import { bindMovementForm, formatDate, movementOptions, renderMovementForm } from "./movements.js";
+
+// Records picked for one bulk move; kept across pages and filter changes until cleared.
+const selection = { active: false, ids: new Set() };
+
+function selectBox(record) {
+  if (!selection.active) return "";
+  const checked = selection.ids.has(record.id) ? " checked" : "";
+  return `<label class="record-select" title="เลือกเพื่อบันทึกการย้าย">
+    <input type="checkbox" data-select-record="${record.id}"${checked} />
+    <span class="sr-only">เลือก ${escapeHtml(record.registration_no || "ระเบียนนี้")}</span>
+  </label>`;
+}
 
 // Room and position, with a status badge saying how sure the placement is.
 function renderPlacement(placement) {
@@ -35,6 +47,7 @@ function renderRecordRow(record) {
   return `<tr>
     <td>${thumbnail}</td>
     <td>
+      ${selectBox(record)}
       <button class="record-link" data-record-id="${record.id}">
         ${compact(record.registration_no, "ไม่มีเลขทะเบียน")}
       </button>
@@ -54,7 +67,9 @@ function renderRecordCard(record) {
   const image = record.image_url
     ? `<img src="${escapeHtml(record.image_url)}" alt="${escapeHtml(record.title_description || record.registration_no || "ภาพวัตถุ")}" loading="lazy">`
     : `<div class="record-image-placeholder">ยังไม่มีภาพ</div>`;
-  return `<article class="record-card" data-record-id="${record.id}" tabindex="0">
+  const selected = selection.active && selection.ids.has(record.id) ? " selected" : "";
+  return `<article class="record-card${selected}" data-record-id="${record.id}" tabindex="0">
+    ${selectBox(record)}
     <div class="record-image">${image}</div>
     <div class="record-card-body">
       <p class="record-accession">${compact(record.registration_no, "ไม่มีเลขทะเบียน")}</p>
@@ -96,6 +111,7 @@ export function createExplorerController({ navigate }) {
       "room_id",
       "placement",
       "movement",
+      "position",
       "has_description",
       "has_image",
       "sort_by",
@@ -136,8 +152,105 @@ export function createExplorerController({ navigate }) {
     setOptions("#movement-filter", placementData.movements, "value");
   }
 
+  // --- Bulk move: pick records (across pages), then record one move for all of them. ---
+  function updateSelectionBar() {
+    const count = selection.ids.size;
+    $("#bulk-move-count").textContent = count ? `เลือกไว้ ${count.toLocaleString()} ชิ้น` : "ยังไม่ได้เลือก";
+    $("#bulk-move-open").disabled = count === 0;
+    if (count === 0) $("#bulk-move-form").hidden = true;
+  }
+
+  function setSelectMode(active) {
+    selection.active = active;
+    $("#bulk-move-toggle").setAttribute("aria-pressed", String(active));
+    $("#bulk-move-toggle").textContent = active ? "ปิดการเลือกหลายชิ้น" : "เลือกหลายชิ้นเพื่อบันทึกการย้าย";
+    $("#bulk-move-bar").hidden = !active;
+    if (!active) {
+      selection.ids.clear();
+      $("#bulk-move-form").hidden = true;
+    }
+    showMessage("#bulk-move-message");
+    updateSelectionBar();
+    loadRecords();
+  }
+
+  function bindSelectBoxes() {
+    document.querySelectorAll(".record-select").forEach((label) => {
+      // The box sits on a clickable card; picking it must not open the record.
+      label.addEventListener("click", (event) => event.stopPropagation());
+      label.addEventListener("keydown", (event) => event.stopPropagation());
+    });
+    document.querySelectorAll("[data-select-record]").forEach((box) => {
+      box.addEventListener("change", () => {
+        const id = Number(box.dataset.selectRecord);
+        if (box.checked) selection.ids.add(id);
+        else selection.ids.delete(id);
+        box.closest(".record-card")?.classList.toggle("selected", box.checked);
+        updateSelectionBar();
+      });
+    });
+  }
+
+  function syncSelectBoxes() {
+    document.querySelectorAll("[data-select-record]").forEach((box) => {
+      box.checked = selection.ids.has(Number(box.dataset.selectRecord));
+      box.closest(".record-card")?.classList.toggle("selected", box.checked);
+    });
+    updateSelectionBar();
+  }
+
+  async function selectAllMatching() {
+    const params = filters();
+    params.set("ids_only", "true");
+    const data = await getJson(`/api/records?${params}`);
+    data.ids.forEach((id) => selection.ids.add(id));
+    syncSelectBoxes();
+    const message = data.total > data.limit
+      ? `ตัวกรองนี้มี ${data.total.toLocaleString()} ระเบียน เลือกไว้ ${data.limit.toLocaleString()} ระเบียนแรก กรองให้แคบลงแล้วบันทึกเป็นชุด ๆ`
+      : `เลือกเพิ่มจากตัวกรอง ${data.ids.length.toLocaleString()} ระเบียน`;
+    showMessage("#bulk-move-message", message, data.total > data.limit);
+  }
+
+  async function openBulkForm() {
+    const panel = $("#bulk-move-form");
+    if (!panel.hidden) {
+      panel.hidden = true;
+      return;
+    }
+    panel.innerHTML = renderMovementForm(await movementOptions(), {
+      id: "bulk-movement",
+      submitLabel: "บันทึกการย้ายทั้งหมดที่เลือก",
+    });
+    panel.hidden = false;
+    await bindMovementForm(panel.querySelector("form"), async (values) => {
+      const ids = [...selection.ids];
+      if (ids.length > 500) throw new Error("เลือกได้ครั้งละไม่เกิน 500 ชิ้น กรุณาล้างบางส่วนออกก่อน");
+      if (!window.confirm(`บันทึกการย้ายให้ ${ids.length.toLocaleString()} ชิ้นที่เลือกใช่หรือไม่?`)) return;
+      const result = await adminFetch("/api/movements/bulk", {
+        method: "POST",
+        body: JSON.stringify({ ...values, record_ids: ids }),
+      });
+      const merged = result.selected - result.recorded;
+      selection.ids.clear();
+      panel.hidden = true;
+      updateSelectionBar();
+      showMessage(
+        "#bulk-move-message",
+        `บันทึกการย้ายแล้ว ${result.recorded.toLocaleString()} ชิ้น${merged ? ` (อีก ${merged.toLocaleString()} ระเบียนเป็นวัตถุชิ้นเดียวกันกับที่บันทึกแล้ว)` : ""}`,
+      );
+      await Promise.all([loadRecords(), loadFilterOptions()]);
+    });
+  }
+
   async function loadRecords() {
-    const data = await getJson(`/api/records?${filters()}`);
+    const [data, session] = await Promise.all([getJson(`/api/records?${filters()}`), fetchAdminSession()]);
+    const canMove = sessionCan(session, "reviewer");
+    $("#bulk-move-toggle").hidden = !canMove;
+    if (!canMove && selection.active) {
+      selection.active = false;
+      selection.ids.clear();
+      $("#bulk-move-bar").hidden = true;
+    }
     state.total = data.total;
     state.lastItems = data.items;
     $("#result-summary").textContent =
@@ -150,6 +263,7 @@ export function createExplorerController({ navigate }) {
     $("#previous-page").disabled = state.page === 1;
     $("#next-page").disabled = state.page * state.pageSize >= data.total;
     bindRecordLinks();
+    bindSelectBoxes();
     document.querySelectorAll(".record-card").forEach((card) => {
       const openDetail = () => navigate("detail", card.dataset.recordId);
       card.addEventListener("click", openDetail);
@@ -178,6 +292,22 @@ export function createExplorerController({ navigate }) {
         state.page = 1;
         loadRecords();
       });
+    });
+    $("#bulk-move-toggle").addEventListener("click", () => setSelectMode(!selection.active));
+    $("#bulk-select-page").addEventListener("click", () => {
+      state.lastItems.forEach((record) => selection.ids.add(record.id));
+      syncSelectBoxes();
+    });
+    $("#bulk-select-all").addEventListener("click", () => {
+      selectAllMatching().catch((error) => showMessage("#bulk-move-message", error.message, true));
+    });
+    $("#bulk-select-clear").addEventListener("click", () => {
+      selection.ids.clear();
+      showMessage("#bulk-move-message");
+      syncSelectBoxes();
+    });
+    $("#bulk-move-open").addEventListener("click", () => {
+      openBulkForm().catch((error) => showMessage("#bulk-move-message", error.message, true));
     });
     let queryTimer;
     $("#query").addEventListener("input", () => {

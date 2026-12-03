@@ -1,16 +1,20 @@
 """Object movements: statuses, rooms and positions, history, recording and cancelling."""
 
 from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import select
 
 from ..dependencies import ReviewerDep, SessionDep
 from ..models import ObjectMovement, Record
-from ..schemas import MovementCancel, MovementCreate
+from ..schemas import MovementBulkCreate, MovementCancel, MovementCreate
 from ..services.movements import (
     MovementError,
     cancel_movement,
+    is_overdue,
     known_positions,
+    latest_moves,
     movement_history,
     record_movement,
+    record_movements,
     status_options,
     storage_rooms,
 )
@@ -35,6 +39,14 @@ def movement_options(session: SessionDep) -> dict:
     }
 
 
+@router.get("/api/movement-summary")
+def movement_summary_counts(session: SessionDep) -> dict:
+    """How many objects are out on loan now, and how many of those are past their return date."""
+    current = latest_moves(session).values()
+    loans = [move for move in current if move.status == "loan"]
+    return {"on_loan": len(loans), "overdue": sum(is_overdue(move) for move in loans)}
+
+
 @router.get("/api/rooms/{room_id}/positions")
 def room_positions(room_id: int, session: SessionDep) -> dict:
     if room_id not in storage_rooms(session):
@@ -43,7 +55,7 @@ def room_positions(room_id: int, session: SessionDep) -> dict:
 
 
 @router.get("/api/records/{record_id}/movements")
-def record_movements(record_id: int, session: SessionDep) -> dict:
+def get_record_movements(record_id: int, session: SessionDep) -> dict:
     return movement_history(session, record_or_404(session, record_id))
 
 
@@ -56,6 +68,23 @@ def create_movement(record_id: int, payload: MovementCreate, session: SessionDep
         raise HTTPException(status_code=error.status_code, detail=str(error)) from error
     session.commit()
     return movement_history(session, record)
+
+
+@router.post("/api/movements/bulk", status_code=status.HTTP_201_CREATED)
+def create_movements(payload: MovementBulkCreate, session: SessionDep, user: ReviewerDep) -> dict:
+    """Record one move for several objects (all or nothing)."""
+    wanted = list(dict.fromkeys(payload.record_ids))
+    by_id = {record.id: record for record in session.scalars(select(Record).where(Record.id.in_(wanted)))}
+    missing = [record_id for record_id in wanted if record_id not in by_id]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"ไม่พบระเบียน {len(missing):,} รายการ กรุณาโหลดหน้าใหม่แล้วเลือกอีกครั้ง")
+    values = payload.model_dump(exclude={"record_ids"})
+    try:
+        moves = record_movements(session, [by_id[record_id] for record_id in wanted], values, actor=user.username)
+    except MovementError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+    session.commit()
+    return {"selected": len(wanted), "recorded": len(moves), "movement_ids": [move.id for move in moves]}
 
 
 @router.post("/api/movements/{movement_id}/cancel")

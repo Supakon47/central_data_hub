@@ -135,7 +135,18 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     await loadRecords();
   }
 
-  function renderFollowUp(data) {
+  async function openOverdueLoans() {
+    state.explorerSourceId = "";
+    state.explorerAttention = "";
+    state.explorerContextLabel = "";
+    $("#search-form").reset();
+    $("#movement-filter").value = "overdue";
+    state.page = 1;
+    await navigate("explorer");
+    await loadRecords();
+  }
+
+  function renderFollowUp(data, loans) {
     const cards = FOLLOW_UP_ITEMS.map(([key, label, description]) => {
       const count = data.follow_up?.[key] || 0;
       return `<button class="follow-up-card" type="button" data-follow-up="${key}">
@@ -151,11 +162,23 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
       <span class="follow-up-description">กลุ่มเลขทะเบียนที่ควรตรวจสอบ</span>
       <span class="follow-up-action">ดูรายการ →</span>
     </button>`);
+    if (loans) {
+      cards.push(`<button class="follow-up-card${loans.overdue ? " follow-up-overdue" : ""}" type="button" data-follow-up="overdue_loans">
+        <span class="follow-up-label">ให้ยืมเกินกำหนดคืน</span>
+        <strong>${loans.overdue.toLocaleString()}</strong>
+        <span class="follow-up-description">จากที่ให้ยืมอยู่ ${loans.on_loan.toLocaleString()} ชิ้น (ทั้งระบบ)</span>
+        <span class="follow-up-action">ดูระเบียน →</span>
+      </button>`);
+    }
     $("#follow-up-list").innerHTML = cards.join("");
     document.querySelectorAll("[data-follow-up]").forEach((button) => {
       button.onclick = () => {
         if (button.dataset.followUp === "duplicates") {
           $("#toggle-duplicates").click();
+          return;
+        }
+        if (button.dataset.followUp === "overdue_loans") {
+          openOverdueLoans();
           return;
         }
         openFollowUpInExplorer(button.dataset.followUp);
@@ -201,7 +224,10 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     await loadFilterSources();
     const params = filterParams();
     const endpoint = params.size ? `/api/dashboard?${params}` : "/api/dashboard";
-    const data = await getJson(endpoint);
+    const [data, loans] = await Promise.all([
+      getJson(endpoint),
+      getJson("/api/movement-summary").catch(() => null),
+    ]);
     const metrics = [
       ["ระเบียนทั้งหมด", data.total_records, "ข้อมูลที่นำเข้าในระบบกลาง"],
       ["มีเลขทะเบียน", data.with_registration_no, `${percentOf(data.with_registration_no, data.total_records)} ของทั้งหมด`],
@@ -217,7 +243,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     renderBars("#chart-antique", data.by_antique);
     renderBars("#chart-storage", data.by_storage);
     renderSourceTable(data.by_source_sheet, data.total_records);
-    renderFollowUp(data);
+    renderFollowUp(data, loans);
     $("#duplicate-panel").hidden = true;
     $("#toggle-duplicates").onclick = toggleDuplicateGroups;
     $("#open-explorer").onclick = async () => {

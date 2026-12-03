@@ -24,7 +24,15 @@ from sqlalchemy.orm import Session
 from ..models import DataSource, LocationMatchReview
 from .cache import cached_for_records
 from .locations import LocationIndexRow, comparable_location, location_conflict_groups, location_index
-from .movements import MOVEMENT_STATUSES, LatestMove, is_overdue, is_recent, latest_moves, status_label
+from .movements import (
+    MOVEMENT_STATUSES,
+    LatestMove,
+    is_overdue,
+    is_recent,
+    latest_moves,
+    position_matches,
+    status_label,
+)
 
 STATUS_LABELS = {
     "confirmed": "ยืนยันแล้ว",
@@ -156,7 +164,10 @@ class Placements:
     def get(self, record_id: int) -> Placement:
         return self._overrides.get(record_id) or self._base.by_record.get(record_id) or UNKNOWN
 
-    def matches(self, record_id: int, status: str | None, room_id: int | None, movement: str | None = None) -> bool:
+    def matches(
+        self, record_id: int, status: str | None, room_id: int | None, movement: str | None = None,
+        position: str | None = None,
+    ) -> bool:
         placement = self.get(record_id)
         if status and placement.status != status:
             return False
@@ -170,7 +181,11 @@ class Placements:
                 return False
             if movement not in MOVEMENT_FILTERS and move.status != movement:
                 return False
-        return not room_id or any(place.room_id == room_id for place in placement.places)
+        # With both, one place must be in that room and at that position.
+        return not (room_id or position) or any(
+            (not room_id or place.room_id == room_id) and (not position or position_matches(place.position, position))
+            for place in placement.places
+        )
 
     def summary(self, record_id: int) -> dict:
         placement = self.get(record_id)

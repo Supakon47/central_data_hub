@@ -10,6 +10,7 @@ from ..record_images import image_summary
 from ..services import filters
 from ..services.cache import cached_for_records
 from ..services.locations import approved_locations, record_location
+from ..services.movements import BULK_MOVE_MAX
 from ..services.placement import STATUSES, Placements
 from ..services.records import record_summary
 
@@ -37,10 +38,13 @@ def list_records(
     placement: str | None = Query(default=None, pattern=f"^({'|'.join(STATUSES)})$"),
     room_id: int | None = None,
     movement: str | None = Query(default=None, max_length=32),
+    position: str | None = Query(default=None, max_length=255),
     sort_by: str = Query(default="registration", pattern="^(registration|source)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=PAGE_SIZE_MAX),
+    ids_only: bool = False,
 ) -> dict:
+    """One page of records; with ``ids_only``, every matching id (up to the bulk-move limit) instead."""
     record_filters = filters.RecordFilters(
         q=q, source_id=source_id, source_sheet=source_sheet, material=material, period=period,
         material_group=material_group, period_group=period_group,
@@ -57,7 +61,9 @@ def list_records(
     )
     placements = Placements(session)
     offset = (page - 1) * page_size
-    if placement or room_id or movement:
+    position = (position or "").strip() or None
+    by_placement = bool(placement or room_id or movement or position)
+    if by_placement or ids_only:
         # Placement comes from reviews and storage lists, not columns, so filter the ordered ids here.
         if record_filters == filters.RecordFilters():
             # Sorting every record is the slow part, so the full order is reused until the data changes.
@@ -67,8 +73,13 @@ def list_records(
             )
         else:
             ordered = session.scalars(statement.with_only_columns(Record.id).order_by(*order_by))
-        ids = [record_id for record_id in ordered if placements.matches(record_id, placement, room_id, movement)]
+        ids = [
+            record_id for record_id in ordered
+            if not by_placement or placements.matches(record_id, placement, room_id, movement, position)
+        ]
         total = len(ids)
+        if ids_only:
+            return {"ids": ids[:BULK_MOVE_MAX], "total": total, "limit": BULK_MOVE_MAX}
         page_ids = ids[offset:offset + page_size]
         by_id = {record.id: record for record in session.scalars(select(Record).where(Record.id.in_(page_ids)))}
         records = [by_id[record_id] for record_id in page_ids]

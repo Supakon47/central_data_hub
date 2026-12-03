@@ -18,6 +18,7 @@
     <label><span class="sr-only">ระบบ Antique</span><select id="antique-filter" name="status_antique"><option value="">ระบบ Antique: ทั้งหมด</option></select></label>
     <label><span class="sr-only">ห้องที่เก็บ</span><select id="room-filter" name="room_id"><option value="">ที่เก็บ: ทุกห้อง</option></select></label>
     <label><span class="sr-only">สถานะที่เก็บ</span><select id="placement-filter" name="placement"><option value="">สถานะที่เก็บ: ทั้งหมด</option></select></label>
+    <label><span class="sr-only">ตำแหน่ง (รหัสชั้นหรือตู้)</span><input id="position-filter" name="position" type="search" maxlength="255" placeholder="ตำแหน่ง เช่น C1-1" title="รหัสชั้นหรือตู้ ใส่ C1-1 จะได้ C1-1/7.2 ด้วย แต่ไม่รวม C1-10" /></label>
     <label><span class="sr-only">การเคลื่อนย้าย</span><select id="movement-filter" name="movement"><option value="">การย้าย: ทั้งหมด</option></select></label>
     <label><span class="sr-only">การส่งขึ้นห้องคลัง</span><select id="storage-filter" name="status_storage"><option value="">ส่งขึ้นห้องคลัง: ทั้งหมด</option></select></label>
     <label><span class="sr-only">การเรียงลำดับ</span><select id="sort-filter" name="sort_by"><option value="registration">เรียงตามเลขทะเบียน</option><option value="source">เรียงตามลำดับในไฟล์</option></select></label>
@@ -26,10 +27,23 @@
   </form>
   <div class="explorer-toolbar">
     <p id="result-summary" class="muted"></p>
+    <button id="bulk-move-toggle" class="secondary small" type="button" aria-pressed="false" hidden>เลือกหลายชิ้นเพื่อบันทึกการย้าย</button>
     <div class="view-switch" aria-label="รูปแบบการแสดงผล">
       <button type="button" class="secondary active" data-explorer-view="cards">การ์ด</button>
       <button type="button" class="secondary" data-explorer-view="table">ตาราง</button>
     </div>
+  </div>
+  <div id="bulk-move-bar" class="bulk-move-bar" hidden>
+    <div class="bulk-move-summary">
+      <strong id="bulk-move-count">ยังไม่ได้เลือก</strong>
+      <button id="bulk-select-page" class="secondary small" type="button">เลือกทั้งหน้านี้</button>
+      <button id="bulk-select-all" class="secondary small" type="button">เลือกทั้งหมดตามตัวกรอง</button>
+      <button id="bulk-select-clear" class="secondary small" type="button">ล้างที่เลือก</button>
+      <button id="bulk-move-open" class="small" type="button" disabled>บันทึกการย้ายที่เลือก</button>
+      <span id="bulk-move-message" class="admin-message" role="status"></span>
+    </div>
+    <p class="muted">เลือกได้ข้ามหน้า สูงสุดครั้งละ 500 ชิ้น ถ้าต้องการย้ายทั้งชั้น ให้กรองห้องและตำแหน่งก่อน แล้วกด "เลือกทั้งหมดตามตัวกรอง" (ถ้าต้องการเฉพาะแถวในบัญชีห้องคลัง ให้เลือกสถานะที่เก็บ "ตามบัญชีห้องคลัง" ด้วย เพราะแถวที่ยังรอตรวจคู่จะติดมาด้วย) ระเบียนที่เป็นวัตถุชิ้นเดียวกัน (เชื่อมกันแล้ว) จะบันทึกเป็นรายการเดียว</p>
+    <div id="bulk-move-form" hidden></div>
   </div>
   <div id="records-cards" class="records-cards"></div>
   <div id="records-table-wrap" class="table-wrap" hidden>

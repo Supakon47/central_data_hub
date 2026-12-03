@@ -36,6 +36,8 @@ PLACE_TEXT_LABELS = {
     "loan": "ผู้ยืม",
 }
 RECENT_DAYS = 30
+# Most records one bulk move may cover; larger groups are recorded in parts.
+BULK_MOVE_MAX = 500
 
 
 def status_label(status: str) -> str:
@@ -166,6 +168,36 @@ def movement_history(session: Session, record: Record) -> dict:
 
 def record_movement(session: Session, record: Record, values: dict, actor: str) -> ObjectMovement:
     """Validate and save one move, attached to the record's anchor; the caller commits."""
+    return _save_move(session, record, anchor_record(session, record), _checked(session, values), actor)
+
+
+def record_movements(session: Session, records: list[Record], values: dict, actor: str) -> list[ObjectMovement]:
+    """Save the same move for several objects at once (a whole shelf, a group sent to an exhibition).
+
+    Records that are the same object (a register row and its linked storage row)
+    share an anchor, so each object gets one entry. The caller commits.
+    """
+    fields = _checked(session, values)
+    moves, anchors = [], set()
+    for record in records:
+        anchor = anchor_record(session, record)
+        if anchor.id in anchors:
+            continue
+        anchors.add(anchor.id)
+        moves.append(_save_move(session, record, anchor, fields, actor))
+    return moves
+
+
+def position_matches(position: str | None, query: str) -> bool:
+    """Whether a position is the one asked for or inside it: "C1-1" matches "C1-1/7.2", not "C1-10"."""
+    have, want = comparable_location(position or ""), comparable_location(query)
+    if not want or not have.startswith(want):
+        return False
+    return len(have) == len(want) or not have[len(want)].isalnum() or not want[-1].isalnum()
+
+
+def _checked(session: Session, values: dict) -> dict:
+    """The move's fields, cleaned and checked against what its status needs."""
     status = values["status"]
     if status not in MOVEMENT_STATUSES:
         raise MovementError(422, "ไม่รู้จักสถานะนี้")
@@ -195,20 +227,24 @@ def record_movement(session: Session, record: Record, values: dict, actor: str) 
         due_date = None
     if "place_text" not in requires:
         place_text = None
+    return {
+        "status": status,
+        "room_id": room_id,
+        "room_name": storage_rooms(session).get(room_id) if room_id else None,
+        "position": position,
+        "place_text": place_text,
+        "due_date": due_date,
+        "moved_at": moved_at,
+        "note": clean_multiline_text(values.get("note")),
+        "document_ref": clean_text(values.get("document_ref")),
+    }
 
-    anchor = anchor_record(session, record)
+
+def _save_move(session: Session, record: Record, anchor: Record, fields: dict, actor: str) -> ObjectMovement:
     move = ObjectMovement(
         record_id=anchor.id,
         registration_no=anchor.registration_no or record.registration_no,
-        status=status,
-        room_id=room_id,
-        room_name=storage_rooms(session).get(room_id) if room_id else None,
-        position=position,
-        place_text=place_text,
-        due_date=due_date,
-        moved_at=moved_at,
-        note=clean_multiline_text(values.get("note")),
-        document_ref=clean_text(values.get("document_ref")),
+        **fields,
         recorded_by=actor,
         recorded_at=datetime.now(UTC),
     )

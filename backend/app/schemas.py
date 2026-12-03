@@ -135,5 +135,11 @@ class MovementCreate(BaseModel):
     document_ref: str | None = Field(default=None, max_length=255)
 
 
+class MovementBulkCreate(MovementCreate):
+    """The same move for several records; 500 matches services.movements.BULK_MOVE_MAX."""
+
+    record_ids: list[int] = Field(min_length=1, max_length=500)
+
+
 class MovementCancel(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
