@@ -1,6 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -244,3 +244,37 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ObjectMovement(Base):
+    """One recorded move of an object: where it went, when, and who recorded it.
+
+    Moves are attached to a record (normally the storage-room row, which has the
+    position). They are never deleted: a wrong entry is cancelled with a reason.
+    The registration number is copied so the history stays readable even if the
+    source row later disappears and ``record_id`` is cleared.
+    """
+
+    __tablename__ = "object_movements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    record_id: Mapped[int | None] = mapped_column(ForeignKey("records.id"), index=True)
+    registration_no: Mapped[str | None] = mapped_column(String(255), index=True)
+    # A key of services.movements.MOVEMENT_STATUSES, e.g. "in_storage" or "loan".
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    # The storage room (a storage-room list's source id), with its name copied so
+    # the history stays readable if that source is removed.
+    room_id: Mapped[int | None] = mapped_column(Integer)
+    room_name: Mapped[str | None] = mapped_column(String(255))
+    position: Mapped[str | None] = mapped_column(String(255))
+    # Where it went when not in a storage room: exhibition, conservator or borrower.
+    place_text: Mapped[str | None] = mapped_column(String(500))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    moved_at: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str | None] = mapped_column(Text)
+    document_ref: Mapped[str | None] = mapped_column(String(255))
+    recorded_by: Mapped[str] = mapped_column(String(100))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[str | None] = mapped_column(String(100))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)

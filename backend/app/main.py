@@ -10,7 +10,17 @@ from fastapi.staticfiles import StaticFiles
 from .automatic_sync import automatic_sync_loop
 from .config import APP_NAME, AUTO_SYNC_POLL_SECONDS, FRONTEND_DIR, IMAGE_STORAGE_DIR
 from .db_upgrade import upgrade_database
-from .routers import admin_auth, admin_records, admin_sources, dashboard, locations, quality, records, system
+from .routers import (
+    admin_auth,
+    admin_records,
+    admin_sources,
+    dashboard,
+    locations,
+    movements,
+    quality,
+    records,
+    system,
+)
 from .services.google import automatic_sync_available
 
 
@@ -42,5 +52,5 @@ async def disable_asset_cache_in_demo(request: Request, call_next):
     return response
 
 
-for module in (system, records, dashboard, quality, locations, admin_auth, admin_sources, admin_records):
+for module in (system, records, movements, dashboard, quality, locations, admin_auth, admin_sources, admin_records):
     app.include_router(module.router)

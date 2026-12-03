@@ -254,3 +254,89 @@
     grid-template-columns: 1fr;
   }
 }
+/* Movement history and the record-a-move form. */
+.movement-timeline {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--line);
+}
+.movement-entry {
+  position: relative;
+  padding: 0 0 14px 10px;
+}
+.movement-entry::before {
+  content: "";
+  position: absolute;
+  left: -21px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.movement-entry p {
+  margin: 3px 0 0;
+}
+.movement-entry.cancelled .movement-head {
+  text-decoration: line-through;
+  opacity: .6;
+}
+.movement-entry.cancelled::before {
+  background: var(--muted);
+}
+.movement-cancelled-note {
+  color: var(--danger-ink);
+  font-size: 13px;
+}
+.movement-entry button {
+  margin-top: 6px;
+}
+.movement-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.movement-head time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.movement-form-panel {
+  margin-top: 14px;
+}
+.movement-form-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--brand);
+}
+.movement-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.movement-form label[hidden] {
+  display: none;
+}
+.movement-form .movement-note,
+.movement-form .movement-actions {
+  grid-column: 1 / -1;
+}
+.movement-form textarea {
+  font: inherit;
+  padding: 8px 9px;
+  background: var(--field);
+  border: 1px solid var(--field-line);
+  border-radius: 5px;
+  color: var(--ink);
+}
+.movement-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.movement-actions .admin-message {
+  margin: 0;
+  min-height: 0;
+}

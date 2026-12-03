@@ -36,6 +36,7 @@ def list_records(
     has_image: bool | None = None,
     placement: str | None = Query(default=None, pattern=f"^({'|'.join(STATUSES)})$"),
     room_id: int | None = None,
+    movement: str | None = Query(default=None, max_length=32),
     sort_by: str = Query(default="registration", pattern="^(registration|source)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=PAGE_SIZE_MAX),
@@ -56,7 +57,7 @@ def list_records(
     )
     placements = Placements(session)
     offset = (page - 1) * page_size
-    if placement or room_id:
+    if placement or room_id or movement:
         # Placement comes from reviews and storage lists, not columns, so filter the ordered ids here.
         if record_filters == filters.RecordFilters():
             # Sorting every record is the slow part, so the full order is reused until the data changes.
@@ -66,7 +67,7 @@ def list_records(
             )
         else:
             ordered = session.scalars(statement.with_only_columns(Record.id).order_by(*order_by))
-        ids = [record_id for record_id in ordered if placements.matches(record_id, placement, room_id)]
+        ids = [record_id for record_id in ordered if placements.matches(record_id, placement, room_id, movement)]
         total = len(ids)
         page_ids = ids[offset:offset + page_size]
         by_id = {record.id: record for record in session.scalars(select(Record).where(Record.id.in_(page_ids)))}

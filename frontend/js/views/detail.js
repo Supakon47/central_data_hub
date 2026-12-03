@@ -2,6 +2,7 @@
 import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
 import { $, compact, escapeHtml } from "../core/dom.js";
 import { state } from "../core/state.js";
+import { bindMovementSection, describeMovement, renderMovementSection } from "./movements.js";
 
 function renderFields(fields) {
   return fields
@@ -49,7 +50,7 @@ const PLACEMENT_NOTES = {
 function storageFields(record) {
   const placement = record.placement || { label: null, places: [] };
   const unique = (values) => [...new Set(values.filter(Boolean))].join("\n") || null;
-  const note = PLACEMENT_NOTES[placement.status];
+  const note = placement.movement ? describeMovement(placement.movement) : PLACEMENT_NOTES[placement.status];
   return [
     ["สถานะที่เก็บ", placement.label && (note ? `${placement.label}: ${note}` : placement.label)],
     ["ห้องจัดเก็บ", unique(placement.places.map((item) => item.room))],
@@ -117,6 +118,18 @@ function renderSourceDetails(rawRows) {
 }
 
 export function createDetailController({ bindRecordLinks, pushRoute, setView }) {
+  async function loadMovements(recordId, canRecord) {
+    const target = $("#detail-movements");
+    try {
+      target.outerHTML = await renderMovementSection(recordId, canRecord);
+      if (state.currentDetailId !== recordId) return;
+      const section = $("#detail-content .movement-section");
+      await bindMovementSection(section, recordId, () => loadDetail(recordId, false));
+    } catch (error) {
+      target.innerHTML = `<p class="warning-text">${escapeHtml(error.message)}</p>`;
+    }
+  }
+
   async function loadDetail(recordId, updateHistory = true) {
     if (updateHistory) pushRoute("detail", recordId);
     const [record, adminSession] = await Promise.all([
@@ -152,6 +165,7 @@ export function createDetailController({ bindRecordLinks, pushRoute, setView }) 
         </section>
       </div>
       <div class="detail-extras">
+        <div id="detail-movements" class="detail-section"><p class="muted">กำลังโหลดประวัติการย้าย…</p></div>
         ${renderSourceDetails(renderRawDataRows(record.raw_data))}
         <div class="detail-section">
           <h3>ตำแหน่งจัดเก็บที่ยืนยันแล้ว</h3>
@@ -166,6 +180,7 @@ export function createDetailController({ bindRecordLinks, pushRoute, setView }) 
       </div>
     </article>`;
     bindRecordLinks("#detail-content [data-record-id]");
+    loadMovements(recordId, sessionCan(adminSession, "reviewer"));
     document.querySelectorAll("#detail-content [data-detail-record-id]").forEach((button) => {
       button.addEventListener("click", () => {
         if (button.dataset.detailRecordId) loadDetail(button.dataset.detailRecordId);

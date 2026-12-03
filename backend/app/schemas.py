@@ -1,5 +1,7 @@
 """Request bodies accepted by the API. Responses are plain dictionaries."""
 
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -118,3 +120,20 @@ class LocationMatchBulkReview(BaseModel):
     pairs: list[LocationPair] = Field(min_length=1, max_length=200)
     decision: str = Field(pattern="^(approved|rejected)$")
     note: str | None = Field(default=None, max_length=2000)
+
+
+class MovementCreate(BaseModel):
+    """One move of an object; which fields are needed depends on the status."""
+
+    status: str = Field(min_length=1, max_length=32)
+    room_id: int | None = Field(default=None, gt=0)
+    position: str | None = Field(default=None, max_length=255)
+    place_text: str | None = Field(default=None, max_length=500)
+    due_date: date | None = None
+    moved_at: date | None = None
+    note: str | None = Field(default=None, max_length=2000)
+    document_ref: str | None = Field(default=None, max_length=255)
+
+
+class MovementCancel(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)

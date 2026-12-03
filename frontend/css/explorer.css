@@ -196,3 +196,27 @@ html[data-theme="dark"] .record-tags span {
 .record-place + .record-source {
   margin-top: 4px;
 }
+/* Movement status badges (also used on the detail page). */
+.movement-status {
+  flex: none;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: .74rem;
+  color: var(--notice-ink);
+  background: var(--notice-bg);
+  border: 1px solid var(--notice-line);
+}
+.movement-in_storage {
+  color: var(--badge-ink);
+  background: var(--brand-soft);
+  border-color: transparent;
+}
+.movement-missing {
+  color: var(--danger-ink);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+.movement-overdue {
+  color: var(--danger);
+  font-weight: 700;
+}

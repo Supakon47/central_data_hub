@@ -9,6 +9,8 @@ shelf value on its row. Every record gets one placement status:
   one has reviewed the pair yet. Shown as a proposal, never as fact.
 - ``conflict``: the registration number is recorded at more than one position.
 - ``unknown``: nothing links the row to a room.
+- ``moved``: staff recorded a move; the latest one wins over everything above.
+  It applies to the record it was attached to and to records linked to it.
 
 Nothing here changes records; it only reads the location index and staff reviews.
 """
@@ -22,6 +24,7 @@ from sqlalchemy.orm import Session
 from ..models import DataSource, LocationMatchReview
 from .cache import cached_for_records
 from .locations import LocationIndexRow, comparable_location, location_conflict_groups, location_index
+from .movements import MOVEMENT_STATUSES, LatestMove, is_overdue, is_recent, latest_moves, status_label
 
 STATUS_LABELS = {
     "confirmed": "ยืนยันแล้ว",
@@ -29,7 +32,11 @@ STATUS_LABELS = {
     "pending": "รอตรวจ",
     "conflict": "พบหลายที่",
     "unknown": "ไม่ทราบที่เก็บ",
+    "moved": "ตามการย้ายล่าสุด",
 }
+# Explorer filter on recorded moves: a movement status, or one of these.
+MOVEMENT_FILTERS = ("recent", "overdue")
+MOVEMENT_FILTER_LABELS = {"recent": "ย้ายภายใน 30 วัน", "overdue": "ให้ยืมเกินกำหนดคืน"}
 STATUSES = tuple(STATUS_LABELS)
 
 
@@ -41,6 +48,7 @@ class Place(NamedTuple):
 class Placement(NamedTuple):
     status: str
     places: tuple[Place, ...]
+    movement: LatestMove | None = None
 
 
 UNKNOWN = Placement("unknown", ())
@@ -125,6 +133,22 @@ class Placements:
             else:
                 status = "conflict" if self._base.keys.get(object_id) in self._base.conflict_keys else "pending"
                 self._overrides[object_id] = Placement(status, _distinct(_place(row) for row in remaining))
+        # The latest recorded move applies to its record and to records staff linked to it.
+        moves = latest_moves(session)
+        linked: dict[int, list[int]] = {}
+        for object_id, location_ids in approved.items():
+            for location_id in location_ids:
+                linked.setdefault(object_id, []).append(location_id)
+                linked.setdefault(location_id, []).append(object_id)
+        targets = set(moves)
+        for record_id in moves:
+            targets.update(linked.get(record_id, ()))
+        for record_id in targets:
+            candidates = [moves[i] for i in (record_id, *linked.get(record_id, ())) if i in moves]
+            if candidates:
+                move = max(candidates, key=lambda item: item.moved_at)
+                places = (Place(move.room_id, move.position),) if move.room_id else ()
+                self._overrides[record_id] = Placement("moved", places, move)
         self.room_names = dict(session.execute(
             select(DataSource.id, DataSource.name).where(DataSource.id.in_(location_index(session).storage_sources))
         ).all())
@@ -132,14 +156,25 @@ class Placements:
     def get(self, record_id: int) -> Placement:
         return self._overrides.get(record_id) or self._base.by_record.get(record_id) or UNKNOWN
 
-    def matches(self, record_id: int, status: str | None, room_id: int | None) -> bool:
+    def matches(self, record_id: int, status: str | None, room_id: int | None, movement: str | None = None) -> bool:
         placement = self.get(record_id)
         if status and placement.status != status:
             return False
+        if movement:
+            move = placement.movement
+            if move is None:
+                return False
+            if movement == "recent" and not is_recent(move):
+                return False
+            if movement == "overdue" and not is_overdue(move):
+                return False
+            if movement not in MOVEMENT_FILTERS and move.status != movement:
+                return False
         return not room_id or any(place.room_id == room_id for place in placement.places)
 
     def summary(self, record_id: int) -> dict:
         placement = self.get(record_id)
+        move = placement.movement
         return {
             "status": placement.status,
             "label": STATUS_LABELS[placement.status],
@@ -147,15 +182,29 @@ class Placements:
                 {"room_id": place.room_id, "room": self.room_names.get(place.room_id), "position": place.position}
                 for place in placement.places
             ],
+            "movement": None if move is None else {
+                "status": move.status,
+                "label": status_label(move.status),
+                "place_text": move.place_text,
+                "moved_at": move.moved_at,
+                "due_date": move.due_date,
+                "overdue": is_overdue(move),
+            },
         }
 
     def options(self, record_ids: Iterable[int]) -> dict:
         """Counts per status and per room, for the Explorer's filter menus."""
         statuses = dict.fromkeys(STATUSES, 0)
         rooms = dict.fromkeys(self.room_names, 0)
+        movements = dict.fromkeys((*MOVEMENT_FILTERS, *MOVEMENT_STATUSES), 0)
         for record_id in record_ids:
             placement = self.get(record_id)
             statuses[placement.status] += 1
+            if placement.movement:
+                move = placement.movement
+                movements[move.status] = movements.get(move.status, 0) + 1
+                movements["recent"] += is_recent(move)
+                movements["overdue"] += is_overdue(move)
             for room_id in {place.room_id for place in placement.places}:
                 rooms[room_id] = rooms.get(room_id, 0) + 1
         return {
@@ -165,5 +214,9 @@ class Placements:
             "rooms": [
                 {"value": room_id, "label": self.room_names.get(room_id), "count": count}
                 for room_id, count in sorted(rooms.items(), key=lambda item: self.room_names.get(item[0]) or "")
+            ],
+            "movements": [
+                {"value": key, "label": MOVEMENT_FILTER_LABELS.get(key) or status_label(key), "count": count}
+                for key, count in movements.items()
             ],
         }

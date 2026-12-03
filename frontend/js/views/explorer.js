@@ -2,6 +2,7 @@
 import { getJson } from "../api.js";
 import { $, badge, compact, escapeHtml } from "../core/dom.js";
 import { state } from "../core/state.js";
+import { formatDate } from "./movements.js";
 
 // Room and position, with a status badge saying how sure the placement is.
 function renderPlacement(placement) {
@@ -11,12 +12,19 @@ function renderPlacement(placement) {
     ? [first.room, first.position].filter(Boolean).map(escapeHtml).join(" · ")
     : "";
   const more = others.length ? ` <span class="place-more">+${others.length} ที่</span>` : "";
+  const move = placement.movement;
+  // Out of storage (exhibition, loan…): say what and where instead of a shelf.
+  const away = move && move.status !== "in_storage"
+    ? `<span class="place-text">${escapeHtml(move.place_text || "")}${move.due_date ? ` <span class="${move.overdue ? "movement-overdue" : "place-more"}">คืน ${formatDate(move.due_date)}</span>` : ""}</span>`
+    : "";
+  const label = move ? move.label : placement.label;
+  const statusClass = move ? `movement-status movement-${move.status}` : `place-status place-${placement.status}`;
   const title = placement.places
     .map((item) => [item.room, item.position].filter(Boolean).join(" · "))
     .join("\n");
   return `<p class="record-place" title="${escapeHtml(title)}">
-    <span class="place-status place-${placement.status}">${escapeHtml(placement.label)}</span>
-    ${place ? `<span class="place-text">${place}${more}</span>` : ""}
+    <span class="${statusClass}">${escapeHtml(label)}</span>
+    ${place ? `<span class="place-text">${place}${more}</span>` : away}
   </p>`;
 }
 
@@ -87,6 +95,7 @@ export function createExplorerController({ navigate }) {
       "status_storage",
       "room_id",
       "placement",
+      "movement",
       "has_description",
       "has_image",
       "sort_by",
@@ -124,6 +133,7 @@ export function createExplorerController({ navigate }) {
     setOptions("#period-filter", filterData.period_groups, "value");
     setOptions("#room-filter", placementData.rooms, "value");
     setOptions("#placement-filter", placementData.statuses, "value");
+    setOptions("#movement-filter", placementData.movements, "value");
   }
 
   async function loadRecords() {

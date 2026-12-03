@@ -21,6 +21,7 @@ from ..services.images import (
     MAX_IMAGE_UPLOAD_BYTES,
     store_central_image,
 )
+from ..services.movements import detach_movements
 from ..services.records import (
     editable_snapshot,
     manual_source,
@@ -91,6 +92,7 @@ def delete_record(record_id: int, session: SessionDep, user: AdminDep) -> dict:
     add_audit(session, "delete", record.id, editable_snapshot(record), None, actor=user.username)
     for issue in session.scalars(select(DataQualityIssue).where(DataQualityIssue.record_id == record.id)).all():
         issue.record_id = None
+    detach_movements(session, record.id)
     session.delete(record)
     session.commit()
     return {"deleted": True, "record_id": record_id}

@@ -23,6 +23,7 @@ from .normalization import (
     normalise_header,
     normalise_image_url,
 )
+from .services.movements import detach_movements
 
 FIELD_ALIASES = {
     "registration_no": ("เลขทะเบียน", "ทะเบียน", "เลขวัตถุ", "เลขประจำวัตถุ", "."),
@@ -338,6 +339,7 @@ def sync_tabular_sheets(
                     DataQualityIssue.record_id == stale_record.id
                 )).all():
                     issue.record_id = None
+                detach_movements(session, stale_record.id)
                 session.delete(stale_record)
                 removed_count += 1
 

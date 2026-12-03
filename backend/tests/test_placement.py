@@ -41,7 +41,7 @@ def test_each_record_gets_a_room_position_and_status(admin_client, rooms):
     ]
     assert result[rooms["confirmed"].id]["status"] == "confirmed"
     assert result[rooms["confirmed"].id]["label"] == "ยืนยันแล้ว"
-    assert result[rooms["unknown"].id] == {"status": "unknown", "label": "ไม่ทราบที่เก็บ", "places": []}
+    assert result[rooms["unknown"].id] == {"status": "unknown", "label": "ไม่ทราบที่เก็บ", "places": [], "movement": None}
     assert result[rooms["shelf_1"].id]["status"] == "listed"
     # Recorded in two rooms: both the object row and each storage row say so.
     assert result[rooms["conflict"].id]["status"] == "conflict"
@@ -70,13 +70,13 @@ def test_filter_by_placement_status_and_room(client, rooms):
     both = client.get("/api/records", params={"placement": "pending", "q": "99/2/2564"}).json()
     assert [item["id"] for item in both["items"]] == [rooms["confirmed"].id]
 
-    assert client.get("/api/records", params={"placement": "moved"}).status_code == 422
+    assert client.get("/api/records", params={"placement": "teleported"}).status_code == 422
 
 
 def test_placement_options_count_statuses_and_rooms(client, rooms):
     options = client.get("/api/placement-options").json()
     statuses = {item["value"]: item["count"] for item in options["statuses"]}
-    assert statuses == {"confirmed": 0, "listed": 2, "pending": 2, "conflict": 3, "unknown": 1}
+    assert statuses == {"confirmed": 0, "listed": 2, "pending": 2, "conflict": 3, "unknown": 1, "moved": 0}
     assert [(room["label"], room["count"]) for room in options["rooms"]] == [("ห้องหิน", 3), ("ห้องโลหะ 1", 7)]
 
 

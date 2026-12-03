@@ -24,6 +24,7 @@ from ..services.google import (
     require_web_sync_configured,
 )
 from ..services.images import remove_xlsx_image_cache
+from ..services.movements import detach_movements
 from ..services.records import sheet_configs
 from ..sync_google_image_bridge import sync_google_image_bridge
 from ..sync_google_sheet import sync_google_source
@@ -45,6 +46,7 @@ def delete_central_rows(session: Session, source_id: int) -> tuple[int, int]:
         session.delete(issue)
     session.flush()
     for record in records:
+        detach_movements(session, record.id)
         session.delete(record)
     return len(records), issue_count
 
