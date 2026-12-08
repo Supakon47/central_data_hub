@@ -21,6 +21,7 @@ from .locations import (
     location_conflict_groups,
     location_index,
     match_report,
+    piece_base,
     registration_year_bucket,
 )
 
@@ -122,8 +123,14 @@ def build_data_request_workbook(session: Session) -> bytes:
                 *(_percent(per_sheet, sheet[field], sheet["rows"]) for field, _ in COMPLETENESS_COLUMNS),
             ])
 
+    # Pieces proposed for a set on the register are matched, as in the match report.
+    piece_rows = {row.id for rows in index.pieces.values() for row in rows}
     unmatched = sorted(
-        (row for row in index.rows if row.is_storage and row.key and row.key not in register_keys),
+        (
+            row for row in index.rows
+            if row.is_storage and row.key and row.key not in register_keys
+            and not (row.id in piece_rows and piece_base(row.key) in register_keys)
+        ),
         key=lambda row: (YEAR_ORDER[registration_year_bucket(row.key)], names.get(row.source_id) or "",
                          row.source_sheet, row_numbers.get(row.id) or 0),
     )

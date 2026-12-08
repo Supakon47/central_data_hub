@@ -5,7 +5,8 @@ shelf value on its row. Every record gets one placement status:
 
 - ``listed``: the row itself comes from a room list, so the room is a fact of that list.
 - ``confirmed``: staff approved a link from this object row to a storage row.
-- ``pending``: a storage row with the same registration number exists, but no
+- ``pending``: a storage row with the same registration number (or, failing
+  that, storage rows numbered as pieces of the object's set) exists, but no
   one has reviewed the pair yet. Shown as a proposal, never as fact.
 - ``conflict``: the registration number is recorded at more than one position.
 - ``unknown``: nothing links the row to a room.
@@ -23,7 +24,13 @@ from sqlalchemy.orm import Session
 
 from ..models import DataSource, LocationMatchReview
 from .cache import cached_for_records
-from .locations import LocationIndexRow, comparable_location, location_conflict_groups, location_index
+from .locations import (
+    LocationIndexRow,
+    comparable_location,
+    location_candidates,
+    location_conflict_groups,
+    location_index,
+)
 from .movements import (
     MOVEMENT_STATUSES,
     LatestMove,
@@ -97,8 +104,8 @@ def _base_placements(session: Session) -> _Base:
                 else:
                     by_record[row.id] = Placement("listed", (_place(row),))
                 continue
-            group = index.groups.get(row.key, []) if row.key else []
-            located = tuple(other for other in group if other.is_storage and other.location)
+            # Pieces of a set kept on different shelves are expected, so they are never a conflict.
+            located = tuple(location_candidates(index, row.key)[0])
             if not located:
                 continue
             candidates[row.id] = located

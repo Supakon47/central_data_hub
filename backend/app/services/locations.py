@@ -8,7 +8,10 @@ row* (from a storage-room list):
   row that has a location (shelf) value is a storage list, all of it.
 
 Rows are linked only when their normalised registration numbers match, and
-only staff decisions turn a proposal into a link. Source rows are never merged
+only staff decisions turn a proposal into a link. One looser rule: a storage
+row numbered as a piece of a set ("99/11310/2565/19" or "99/53/2568(2)") is
+proposed for the object row carrying the set's number ("99/11310/2565") when
+no storage row has that exact number. These *piece pairs* are proposals too. Source rows are never merged
 or edited. A registration number found in storage rows with different
 locations is a *location conflict* for staff to resolve.
 """
@@ -39,6 +42,20 @@ REGISTRATION_YEAR = re.compile(r"(?<!\d)(2[45]\d\d)(?!\d)")
 # The first Buddhist-era year covered by the central register (บัญชีเดินทุ่ง).
 REGISTER_START_YEAR = 2564
 SHEET_LOCATION_LABEL = "ชื่อชีต"
+# A piece of a set: the set's number (running number / Buddhist-era year) then
+# "/n" or "(n)" with at most three digits, so "(2498)", an old year, is not a piece.
+PIECE_NUMBER = re.compile(r"^(?P<base>\d+/[^/()]+/\d{4})(?:/\d{1,3}|\(\d{1,3}\))$")
+
+
+def piece_base(key: str | None) -> str | None:
+    """The set's registration key when ``key`` numbers one piece of it, else None."""
+    match = PIECE_NUMBER.match(key or "")
+    return match.group("base") if match else None
+
+
+def keys_can_pair(object_key: str | None, location_key: str | None) -> bool:
+    """Whether a review may link these keys: equal, or the storage row is a piece of the object's set."""
+    return bool(object_key) and (object_key == location_key or object_key == piece_base(location_key))
 
 
 def location_from_raw(raw_data: dict | None) -> dict | None:
@@ -105,6 +122,9 @@ class LocationIndex(NamedTuple):
     # Sources that contain at least one storage row.
     storage_sources: frozenset[int]
     groups: dict[str, list[LocationIndexRow]]
+    # Set number -> located storage rows numbered as its pieces, only for set
+    # numbers that no located storage row carries exactly.
+    pieces: dict[str, list[LocationIndexRow]]
 
 
 def sheet_roles(session: Session) -> dict[tuple[int, str], str]:
@@ -156,7 +176,13 @@ def location_index(session: Session) -> LocationIndex:
         for row in rows:
             if row.key:
                 groups.setdefault(row.key, []).append(row)
-        return LocationIndex(rows, storage_sources, groups)
+        exact = {key for key, group in groups.items() if any(row.is_storage and row.location for row in group)}
+        pieces: dict[str, list[LocationIndexRow]] = {}
+        for row in rows:
+            base = piece_base(row.key) if row.is_storage and row.location else None
+            if base and base not in exact:
+                pieces.setdefault(base, []).append(row)
+        return LocationIndex(rows, storage_sources, groups, pieces)
 
     return cached_for_records(session, "location_index", build)
 
@@ -192,6 +218,17 @@ def location_review_summary(review: LocationMatchReview, object_record: Record, 
 
 
 TITLE_FILTERS = ("match", "conflict")
+KIND_FILTERS = ("exact", "piece")
+
+
+def location_candidates(index: LocationIndex, key: str | None) -> tuple[list[LocationIndexRow], bool]:
+    """Located storage rows an object row with ``key`` may be linked to, and whether they are pieces."""
+    if not key:
+        return [], False
+    exact = [row for row in index.groups.get(key, []) if row.is_storage and row.location]
+    if exact:
+        return exact, False
+    return list(index.pieces.get(key, [])), True
 
 
 def match_candidates(
@@ -202,13 +239,15 @@ def match_candidates(
     location_source_id: int | None = None,
     title: str | None = None,
     q: str | None = None,
+    kind: str | None = None,
 ) -> dict:
     """Pairs with matching registration numbers that no one has reviewed yet.
 
     ``source_id`` keeps only rows of one source on both sides (older behaviour);
     ``location_source_id`` keeps pairs whose storage row comes from that source;
-    ``title`` is "match" or "conflict"; ``q`` matches part of the registration.
-    ``counts`` describe every pending pair before these three filters, so the
+    ``title`` is "match" or "conflict"; ``q`` matches part of the registration;
+    ``kind`` is "exact" (same number) or "piece" (a piece of the object's set).
+    ``counts`` describe every pending pair before these filters, so the
     page can show how many pairs each choice would give.
     """
     index = location_index(session)
@@ -227,13 +266,25 @@ def match_candidates(
             for location_row in location_rows:
                 if (object_row.id, location_row.id) not in reviewed_pairs:
                     conflict = titles_conflict(object_row.title_description, location_row.title_description)
-                    pairs.append((registration_no, object_row, location_row, conflict))
+                    pairs.append((registration_no, object_row, location_row, conflict, False))
+    for registration_no, piece_rows in sorted(index.pieces.items()):
+        object_rows = [
+            row for row in index.groups.get(registration_no, [])
+            if not row.is_storage and (not source_id or row.source_id == source_id)
+        ]
+        location_rows = [row for row in piece_rows if not source_id or row.source_id == source_id]
+        for object_row in object_rows:
+            for location_row in location_rows:
+                if (object_row.id, location_row.id) not in reviewed_pairs:
+                    conflict = titles_conflict(object_row.title_description, location_row.title_description)
+                    pairs.append((registration_no, object_row, location_row, conflict, True))
 
-    by_source = Counter(location_row.source_id for _, _, location_row, _ in pairs)
+    by_source = Counter(pair[2].source_id for pair in pairs)
     names = dict(session.execute(select(DataSource.id, DataSource.name)).all()) if by_source else {}
     counts = {
         "all": len(pairs),
-        "title_conflict": sum(conflict for *_, conflict in pairs),
+        "title_conflict": sum(pair[3] for pair in pairs),
+        "piece": sum(pair[4] for pair in pairs),
         "by_location_source": [
             {"source_id": source, "source_name": names.get(source), "count": count}
             for source, count in sorted(by_source.items(), key=lambda item: names.get(item[0]) or "")
@@ -246,10 +297,12 @@ def match_candidates(
         if (not location_source_id or pair[2].source_id == location_source_id)
         and (title != "match" or not pair[3])
         and (title != "conflict" or pair[3])
-        and (not query or query in pair[0])
+        and (kind != "exact" or not pair[4])
+        and (kind != "piece" or pair[4])
+        and (not query or query in pair[0] or query in (pair[2].key or ""))
     ]
     shown = filtered[offset:offset + limit]
-    record_ids = {row.id for _, object_row, location_row, _ in shown for row in (object_row, location_row)}
+    record_ids = {row.id for _, object_row, location_row, *_ in shown for row in (object_row, location_row)}
     records = {
         record.id: record
         for record in session.scalars(
@@ -262,9 +315,10 @@ def match_candidates(
             "object_record": record_summary(records[object_row.id]),
             "location_record": {**record_summary(records[location_row.id]), "location": location_row.location},
             "title_conflict": conflict,
+            "piece": piece,
             "requires_review": True,
         }
-        for registration_no, object_row, location_row, conflict in shown
+        for registration_no, object_row, location_row, conflict, piece in shown
     ]
     return {
         "total": len(filtered),
@@ -295,8 +349,10 @@ def record_review(
     location_record = session.get(Record, location_record_id)
     if object_record is None or location_record is None:
         raise ReviewError(404, "ไม่พบระเบียนที่ใช้ตรวจการจับคู่")
-    object_key = normalise_registration_no(object_record.registration_no)
-    if not object_key or object_key != normalise_registration_no(location_record.registration_no):
+    if not keys_can_pair(
+        normalise_registration_no(object_record.registration_no),
+        normalise_registration_no(location_record.registration_no),
+    ):
         raise ReviewError(422, "เลขทะเบียนของสองระเบียนไม่ตรงกัน จึงไม่สามารถบันทึกผลการตรวจได้")
     if record_location(location_record) is None:
         raise ReviewError(422, "ระเบียนที่เลือกไม่มีข้อมูลตำแหน่งจากต้นทาง")
@@ -345,7 +401,8 @@ def match_report(session: Session) -> dict:
     """Summarise how storage rows match object rows, per storage source.
 
     A storage row counts as "matched" when its normalised registration number
-    also appears on at least one object row. It is a measure of what *could* be
+    also appears on at least one object row, or it is a piece proposed for the
+    object row carrying its set's number. It is a measure of what *could* be
     linked, not of what staff have approved.
     """
     source_names = dict(session.execute(select(DataSource.id, DataSource.name)).all())
@@ -369,6 +426,7 @@ def match_report(session: Session) -> dict:
         ))
     }
 
+    piece_rows = {row.id: base for base, rows in index.pieces.items() for row in rows}
     sources: dict[int, dict] = {}
     keys_by_source: dict[int, Counter] = {}
     matched_object_keys: set[str] = set()
@@ -387,7 +445,11 @@ def match_report(session: Session) -> dict:
             continue
         summary["with_key"] += 1
         keys_by_source.setdefault(row.source_id, Counter())[row.key] += 1
-        objects = object_rows_by_key.get(row.key)
+        object_key = row.key
+        objects = object_rows_by_key.get(object_key)
+        if not objects and row.id in piece_rows:
+            object_key = piece_rows[row.id]
+            objects = object_rows_by_key.get(object_key)
         if not objects:
             summary["unmatched"] += 1
             summary["unmatched_by_year"][registration_year_bucket(row.key)] += 1
@@ -396,7 +458,7 @@ def match_report(session: Session) -> dict:
         if not row.location:
             # Registered object, but this row has no shelf to propose.
             continue
-        matched_object_keys.add(row.key)
+        matched_object_keys.add(object_key)
         for object_row in objects:
             summary["pairs"] += 1
             if titles_conflict(object_row.title_description, row.title_description):

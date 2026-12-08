@@ -19,12 +19,14 @@ def list_location_match_candidates(
     location_source_id: int | None = None,
     title: str | None = Query(default=None, pattern="^(match|conflict)$"),
     q: str | None = Query(default=None, max_length=100),
+    kind: str | None = Query(default=None, pattern="^(exact|piece)$"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict:
     """Find reviewable links; this endpoint never creates a relationship."""
     return locations.match_candidates(
         session, source_id, limit, offset=offset, location_source_id=location_source_id, title=title, q=q,
+        kind=kind,
     )
 
 

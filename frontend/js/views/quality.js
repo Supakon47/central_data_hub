@@ -44,9 +44,12 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   function renderLocationMatch(candidate, isAdmin) {
-    const caution = candidate.title_conflict
-      ? `<span class="quality-severity warning">ชื่อวัตถุไม่ตรงกัน</span>`
+    const kind = candidate.piece
+      ? `<span class="badge piece-badge" title="เลขในห้องคลังเป็นเลขชิ้นส่วน (/n หรือ (n)) ของเลขในทะเบียน">ชิ้นส่วนของชุด</span>`
       : `<span class="badge">เลขทะเบียนตรงกัน</span>`;
+    const caution = candidate.title_conflict
+      ? `${candidate.piece ? `${kind} ` : ""}<span class="quality-severity warning">ชื่อวัตถุไม่ตรงกัน</span>`
+      : kind;
     const actions = isAdmin
       ? `<div class="location-match-actions">
           <button class="small" data-location-match-approve="${candidate.object_record.id}:${candidate.location_record.id}">อนุมัติการเชื่อม</button>
@@ -319,9 +322,11 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const params = new URLSearchParams({ offset: String(matchOffset), limit: $("#match-page-size").value });
     const source = $("#match-source-filter").value;
     const title = $("#match-title-filter").value;
+    const kind = $("#match-kind-filter").value;
     const query = $("#match-query").value.trim();
     if (source) params.set("location_source_id", source);
     if (title) params.set("title", title);
+    if (kind) params.set("kind", kind);
     if (query) params.set("q", query);
     return params;
   }
@@ -381,7 +386,8 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     let summary = matches.message;
     if (matches.total) {
       summary = `ตรงตัวกรอง ${matches.total.toLocaleString()} คู่ จากที่รอตรวจ ${matches.counts.all.toLocaleString()} คู่`
-        + ` · ชื่อไม่ตรงกัน ${matches.counts.title_conflict.toLocaleString()} คู่ · ${matches.message}`;
+        + ` · ชื่อไม่ตรงกัน ${matches.counts.title_conflict.toLocaleString()} คู่`
+        + ` · ชิ้นส่วนของชุด ${matches.counts.piece.toLocaleString()} คู่ · ${matches.message}`;
     } else if (matches.counts.all) {
       summary = "ไม่มีคู่ที่ตรงตัวกรองนี้";
     }
