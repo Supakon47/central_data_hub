@@ -287,3 +287,53 @@ td .record-select {
   margin-right: 6px;
   vertical-align: middle;
 }
+
+/* Records with several pictures: step through them on the card, count on the thumbnail. */
+.record-image {
+  position: relative;
+}
+.image-count {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .62);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.card-image-step {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .5);
+  color: #fff;
+  font-size: 20px;
+  line-height: 28px;
+  cursor: pointer;
+  opacity: .75;
+}
+.card-image-step:hover, .card-image-step:focus-visible {
+  opacity: 1;
+  background: rgba(0, 0, 0, .75);
+}
+.card-image-step.previous { left: 6px; }
+.card-image-step.next { right: 6px; }
+.record-thumbnail-wrap {
+  position: relative;
+  display: inline-block;
+}
+.record-thumbnail-wrap .image-count {
+  right: 2px;
+  bottom: 2px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+}

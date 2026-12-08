@@ -15,7 +15,7 @@ from .config import IMAGE_STORAGE_DIR
 from .database import SessionLocal
 from .db_upgrade import upgrade_database
 from .embedded_images import extract_embedded_images
-from .models import DataQualityIssue, DataSource, Record, SyncRun
+from .models import DataQualityIssue, DataSource, Record, RecordImage, SyncRun
 from .normalization import (
     SHEET_LOCATION_KEY,
     clean_multiline_text,
@@ -63,7 +63,8 @@ class TabularSheet:
     header_row_number: int = 1
     source_url: str | None = None
     embedded_image_urls_by_row: dict[int, str] = field(default_factory=dict)
-    duplicate_embedded_image_rows: set[int] = field(default_factory=set)
+    # Rows whose photo cell holds several pictures: all of them, in order (first = main image).
+    embedded_gallery_by_row: dict[int, list[str]] = field(default_factory=dict)
     # Skip rows with neither a registration number nor a name (e.g. a column of
     # running numbers filled far below the data), and total rows.
     skip_unidentified_rows: bool = False
@@ -107,7 +108,43 @@ def stable_row_key(row: list[object], indexes: dict[str, int], row_number: int) 
     return f"row-{row_number}", None
 
 
-MULTIPLE_IMAGES_MESSAGE = "พบรูปภาพฝังมากกว่า 1 รูปในช่องรูปภาพ จึงไม่จับคู่รูปอัตโนมัติ"
+EMBEDDED_GALLERY_ORIGIN = "xlsx_embedded"
+# Older imports flagged cells with several pictures instead of keeping them all.
+MULTIPLE_IMAGES_CODE = "MULTIPLE_EMBEDDED_IMAGES"
+
+
+def sync_embedded_gallery(session, record: Record, urls: list[str]) -> None:
+    """Make the record's gallery match the pictures in its photo cell.
+
+    Only gallery rows this importer created are touched; manual uploads and
+    Image Bridge pictures stay. The files are already written by the extractor.
+    """
+    existing = {
+        image.remote_file_id: image for image in session.scalars(select(RecordImage).where(
+            RecordImage.record_id == record.id,
+            RecordImage.origin == EMBEDDED_GALLERY_ORIGIN,
+        ))
+    }
+    for position, url in enumerate(urls, start=1):
+        image = existing.pop(str(position), None)
+        if image is None:
+            image = RecordImage(record_id=record.id, origin=EMBEDDED_GALLERY_ORIGIN, remote_file_id=str(position))
+            session.add(image)
+        image.source_id = record.source_id
+        image.source_sheet = record.source_sheet
+        image.image_url = url
+        image.storage_path = url.removeprefix("/media/")
+        image.position = position
+    for image in existing.values():
+        session.delete(image)
+    if urls or record.image_url:
+        # Every picture is now shown, so the old "several pictures, not matched" flag no longer applies.
+        for issue in session.scalars(select(DataQualityIssue).where(
+            DataQualityIssue.record_id == record.id,
+            DataQualityIssue.code == MULTIPLE_IMAGES_CODE,
+            DataQualityIssue.is_resolved.is_(False),
+        )):
+            issue.is_resolved = True
 
 
 def add_row_issue(session, record: Record, code: str, message: str) -> None:
@@ -180,6 +217,17 @@ def sync_tabular_sheets(
     session.flush()
     known_aliases = {alias for aliases in FIELD_ALIASES.values() for alias in aliases}
     removed_count = 0
+    # Records that already have a cell gallery or an old "several pictures" flag: only
+    # they (and rows with several pictures now) need their gallery checked, not every row.
+    gallery_record_ids = set(session.scalars(select(RecordImage.record_id).where(
+        RecordImage.source_id == source.id,
+        RecordImage.origin == EMBEDDED_GALLERY_ORIGIN,
+    )))
+    gallery_record_ids |= set(session.scalars(select(DataQualityIssue.record_id).where(
+        DataQualityIssue.source_id == source.id,
+        DataQualityIssue.code == MULTIPLE_IMAGES_CODE,
+        DataQualityIssue.is_resolved.is_(False),
+    )))
     sheet_reports = []
 
     for sheet in sheets:
@@ -283,9 +331,9 @@ def sync_tabular_sheets(
                 record.source_row_number = row_number
                 record.source_row_key = row_key
                 record.source_url = sheet.source_url
-                if row_number in sheet.duplicate_embedded_image_rows:
-                    run.error_count += 1
-                    add_row_issue(session, record, "MULTIPLE_EMBEDDED_IMAGES", MULTIPLE_IMAGES_MESSAGE)
+                gallery = sheet.embedded_gallery_by_row.get(row_number, [])
+                if gallery or record.id in gallery_record_ids:
+                    sync_embedded_gallery(session, record, gallery)
                 continue
             if record is None:
                 record = Record(
@@ -314,9 +362,9 @@ def sync_tabular_sheets(
             if not payload["registration_no"]:
                 run.error_count += 1
                 add_row_issue(session, record, "MISSING_REGISTRATION_NO", "แถวนี้ไม่มีเลขทะเบียน")
-            if row_number in sheet.duplicate_embedded_image_rows:
-                run.error_count += 1
-                add_row_issue(session, record, "MULTIPLE_EMBEDDED_IMAGES", MULTIPLE_IMAGES_MESSAGE)
+            gallery = sheet.embedded_gallery_by_row.get(row_number, [])
+            if gallery or record.id in gallery_record_ids:
+                sync_embedded_gallery(session, record, gallery)
 
         after = (run.rows_read, run.rows_inserted, run.rows_updated, run.rows_skipped, run.error_count)
         for name, start, end in zip(("rows_read", "inserted", "updated", "unchanged", "issues"), before, after,
@@ -401,17 +449,15 @@ def import_xlsx(path: str, source_name: str = "บัญชีเดินทุ
                 name=worksheet.title,
                 rows=worksheet.iter_rows(values_only=True),
                 embedded_image_urls_by_row=embedded_images.urls_by_sheet_row.get(worksheet.title, {}),
-                duplicate_embedded_image_rows=embedded_images.duplicate_rows_by_sheet.get(worksheet.title, set()),
+                embedded_gallery_by_row=embedded_images.galleries_by_sheet_row.get(worksheet.title, {}),
             )
             for worksheet in workbook.worksheets
         ]
-        ambiguous_image_count = sum(
-            len(rows) for rows in embedded_images.duplicate_rows_by_sheet.values()
-        )
+        gallery_rows = sum(len(rows) for rows in embedded_images.galleries_by_sheet_row.values())
         import_message = (
             f"Imported from {workbook_path.name}; "
             f"embedded images exported: {embedded_images.exported_count}; "
-            f"ambiguous rows: {ambiguous_image_count}"
+            f"rows with several pictures: {gallery_rows}"
         )
         result = sync_tabular_sheets(
             session,
@@ -420,7 +466,7 @@ def import_xlsx(path: str, source_name: str = "บัญชีเดินทุ
             import_message,
         )
         result["embedded_images_exported"] = embedded_images.exported_count
-        result["embedded_images_ambiguous"] = ambiguous_image_count
+        result["embedded_image_gallery_rows"] = gallery_rows
         session.commit()
         return result
     except Exception as error:

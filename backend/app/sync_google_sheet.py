@@ -84,7 +84,7 @@ def extract_google_sheets_embedded_images(
             photo_columns_by_sheet,
             IMAGE_STORAGE_DIR,
         )
-    return result.urls_by_sheet_row, result.duplicate_rows_by_sheet, result.exported_count
+    return result.urls_by_sheet_row, result.galleries_by_sheet_row, result.exported_count
 
 
 def _preview(sheets: list[TabularSheet]) -> dict:
@@ -149,7 +149,7 @@ def sync_google_source(source_name: str, dry_run: bool = False) -> dict:
         image_exported_count = 0
         image_export_warning = None
         try:
-            image_urls, duplicate_image_rows, image_exported_count = extract_google_sheets_embedded_images(
+            image_urls, image_galleries, image_exported_count = extract_google_sheets_embedded_images(
                 source.name,
                 source.external_id,
                 sheets,
@@ -157,7 +157,7 @@ def sync_google_source(source_name: str, dry_run: bool = False) -> dict:
             sheets = [replace(
                 sheet,
                 embedded_image_urls_by_row=image_urls.get(sheet.name, {}),
-                duplicate_embedded_image_rows=duplicate_image_rows.get(sheet.name, set()),
+                embedded_gallery_by_row=image_galleries.get(sheet.name, {}),
             ) for sheet in sheets]
         except GoogleSheetsConfigurationError as error:
             image_export_warning = str(error)

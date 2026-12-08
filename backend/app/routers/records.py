@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from ..config import PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX
 from ..dependencies import SessionDep
-from ..models import Record
+from ..models import Record, RecordImage
 from ..record_images import image_summary
 from ..services import filters
 from ..services.cache import cached_for_records
@@ -86,12 +86,33 @@ def list_records(
     else:
         total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
         records = session.scalars(statement.order_by(*order_by).offset(offset).limit(page_size)).all()
+    galleries = gallery_urls(session, [record.id for record in records])
     return {
-        "items": [{**record_summary(record), "placement": placements.summary(record.id)} for record in records],
+        "items": [
+            {
+                **record_summary(record),
+                "placement": placements.summary(record.id),
+                "image_urls": galleries.get(record.id) or ([record.image_url] if record.image_url else []),
+            }
+            for record in records
+        ],
         "total": total,
         "page": page,
         "page_size": page_size,
     }
+
+
+def gallery_urls(session, record_ids: list[int]) -> dict[int, list[str]]:
+    """Each record's gallery pictures in order, for the records on one page."""
+    galleries: dict[int, list[str]] = {}
+    if record_ids:
+        for record_id, url in session.execute(
+            select(RecordImage.record_id, RecordImage.image_url)
+            .where(RecordImage.record_id.in_(record_ids))
+            .order_by(RecordImage.record_id, RecordImage.position, RecordImage.id)
+        ):
+            galleries.setdefault(record_id, []).append(url)
+    return galleries
 
 
 @router.get("/api/placement-options")

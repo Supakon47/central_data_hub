@@ -178,7 +178,7 @@ def run_profile(profile: ImportProfile, rawdata_dir: Path, dry_run: bool) -> dic
                 rows=workbook[plan.name].iter_rows(min_row=plan.header_row, values_only=True),
                 header_row_number=plan.header_row,
                 embedded_image_urls_by_row=images.urls_by_sheet_row.get(plan.name, {}) if images else {},
-                duplicate_embedded_image_rows=images.duplicate_rows_by_sheet.get(plan.name, set()) if images else set(),
+                embedded_gallery_by_row=images.galleries_by_sheet_row.get(plan.name, {}) if images else {},
                 skip_unidentified_rows=True,
                 max_consecutive_blank_rows=MAX_CONSECUTIVE_BLANK_ROWS,
                 default_location=plan.location,

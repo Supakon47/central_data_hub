@@ -30,8 +30,11 @@ DISPIMG_PATTERN = re.compile(r'DISPIMG\(\s*"([^"]+)"')
 
 @dataclass
 class EmbeddedImageResult:
+    # The first picture of each row: the record's main image.
     urls_by_sheet_row: dict[str, dict[int, str]] = field(default_factory=dict)
-    duplicate_rows_by_sheet: dict[str, set[int]] = field(default_factory=dict)
+    # Rows whose photo cell holds several different pictures (e.g. one object from
+    # several sides): every picture, in the order they appear, the first one included.
+    galleries_by_sheet_row: dict[str, dict[int, list[str]]] = field(default_factory=dict)
     exported_count: int = 0
     ignored_count: int = 0
     # Media parts that cannot be read from the workbook (damaged inside the file).
@@ -181,14 +184,15 @@ def extract_embedded_images(
     photo_columns_by_sheet: dict[str, int],
     output_root: Path,
 ) -> EmbeddedImageResult:
-    """Copy unambiguous images to local storage and return browser URLs.
+    """Copy the pictures in each row's photo cell to local storage and return browser URLs.
 
-    Only anchors in a worksheet's declared `รูปภาพ` column are eligible. If
-    multiple pictures share a cell, that row is intentionally left unmapped.
+    Only pictures in a worksheet's declared `รูปภาพ` column are eligible. All the
+    pictures in one cell belong to that row: they are kept in order, and a picture
+    repeated in the same cell is kept once.
     """
     result = EmbeddedImageResult(
         urls_by_sheet_row=defaultdict(dict),
-        duplicate_rows_by_sheet=defaultdict(set),
+        galleries_by_sheet_row=defaultdict(dict),
     )
     with zipfile.ZipFile(workbook_path) as archive:
         workbook = _entry_xml(archive, "xl/workbook.xml")
@@ -258,23 +262,32 @@ def extract_embedded_images(
 
         source_key = _source_key(source_name)
         for (sheet_name, row_number), media_parts in candidates.items():
-            if len(media_parts) != 1:
-                result.duplicate_rows_by_sheet[sheet_name].add(row_number)
-                continue
-            media_part = media_parts[0]
-            suffix = Path(media_part).suffix.lower().replace(".jpeg", ".jpg")
             sheet_key = sha256(sheet_name.encode("utf-8")).hexdigest()[:16]
-            relative_path = Path(source_key) / sheet_key / f"row-{row_number}{suffix}"
-            output_path = output_root / relative_path
-            try:
-                content = archive.read(media_part)
-            except (zipfile.BadZipFile, zlib.error, EOFError):
-                # One damaged picture must not stop the rest of the workbook.
-                result.unreadable_media.append((sheet_name, row_number, media_part))
-                continue
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            output_path.write_bytes(content)
-            result.urls_by_sheet_row[sheet_name][row_number] = "/media/" + quote(relative_path.as_posix())
-            result.exported_count += 1
+            urls: list[str] = []
+            seen_digests: set[str] = set()
+            for media_part in dict.fromkeys(media_parts):
+                try:
+                    content = archive.read(media_part)
+                except (zipfile.BadZipFile, zlib.error, EOFError):
+                    # One damaged picture must not stop the rest of the workbook.
+                    result.unreadable_media.append((sheet_name, row_number, media_part))
+                    continue
+                digest = sha256(content).hexdigest()
+                if digest in seen_digests:
+                    continue
+                seen_digests.add(digest)
+                suffix = Path(media_part).suffix.lower().replace(".jpeg", ".jpg")
+                # The first picture keeps the name used before galleries existed.
+                name = f"row-{row_number}{suffix}" if not urls else f"row-{row_number}-{len(urls) + 1}{suffix}"
+                relative_path = Path(source_key) / sheet_key / name
+                output_path = output_root / relative_path
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_bytes(content)
+                urls.append("/media/" + quote(relative_path.as_posix()))
+                result.exported_count += 1
+            if urls:
+                result.urls_by_sheet_row[sheet_name][row_number] = urls[0]
+            if len(urls) > 1:
+                result.galleries_by_sheet_row[sheet_name][row_number] = urls
 
     return result

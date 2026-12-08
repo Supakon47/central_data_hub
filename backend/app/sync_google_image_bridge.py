@@ -154,44 +154,44 @@ def _export_sheet_images(
             )
 
         urls_by_row = extracted.urls_by_sheet_row.get(worksheet.title, {})
-        duplicate_rows = extracted.duplicate_rows_by_sheet.get(worksheet.title, set())
-        for row_number in sorted(duplicate_rows):
-            result["invalid"].append(
-                f"{sheet_name}:แถว {row_number} (พบรูปมากกว่า 1 รูปในช่องเดียว จึงไม่จับคู่เอง)"
-            )
-        for row_number, image_url in urls_by_row.items():
+        galleries = extracted.galleries_by_sheet_row.get(worksheet.title, {})
+        for row_number, first_url in urls_by_row.items():
             record = record_by_row.get(row_number)
             if record is None:
                 result["unmatched"].append(f"{sheet_name}:แถว {row_number}")
                 continue
-            stable_image_id = f"sheet-export:{sheet_name}:row-{row_number}"
-            result["declared_file_ids"].add(stable_image_id)
-            if dry_run:
+            # Several pictures in one cell are all kept, in order; the first keeps the old id.
+            for position, image_url in enumerate(galleries.get(row_number, [first_url]), start=1):
+                stable_image_id = f"sheet-export:{sheet_name}:row-{row_number}"
+                if position > 1:
+                    stable_image_id += f":{position}"
+                result["declared_file_ids"].add(stable_image_id)
+                if dry_run:
+                    result["matched"] += 1
+                    continue
+                try:
+                    image_content = _bridge_image_path(image_url).read_bytes()
+                except (OSError, ValueError) as error:
+                    result["invalid"].append(f"{sheet_name}:แถว {row_number} ({error})")
+                    continue
+                suffix = uploaded_image_suffix(image_content)
+                if suffix is None:
+                    result["invalid"].append(f"{sheet_name}:แถว {row_number} (รูปแบบไฟล์ไม่รองรับ)")
+                    continue
+                _, did_change = store_record_image(
+                    session,
+                    record,
+                    image_content,
+                    suffix,
+                    origin=BRIDGE_EXPORT_ORIGIN,
+                    source_id=source.id,
+                    source_sheet=sheet_name,
+                    remote_file_id=stable_image_id,
+                    original_filename=f"{filename}#row-{row_number}" + (f"-{position}" if position > 1 else ""),
+                    position=position,
+                )
                 result["matched"] += 1
-                continue
-            try:
-                image_content = _bridge_image_path(image_url).read_bytes()
-            except (OSError, ValueError) as error:
-                result["invalid"].append(f"{sheet_name}:แถว {row_number} ({error})")
-                continue
-            suffix = uploaded_image_suffix(image_content)
-            if suffix is None:
-                result["invalid"].append(f"{sheet_name}:แถว {row_number} (รูปแบบไฟล์ไม่รองรับ)")
-                continue
-            _, did_change = store_record_image(
-                session,
-                record,
-                image_content,
-                suffix,
-                origin=BRIDGE_EXPORT_ORIGIN,
-                source_id=source.id,
-                source_sheet=sheet_name,
-                remote_file_id=stable_image_id,
-                original_filename=f"{filename}#row-{row_number}",
-                position=1,
-            )
-            result["matched"] += 1
-            result["changed"] += int(did_change)
+                result["changed"] += int(did_change)
     return result
 
 

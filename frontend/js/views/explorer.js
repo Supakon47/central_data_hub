@@ -40,9 +40,17 @@ function renderPlacement(placement) {
   </p>`;
 }
 
+// Every picture of a record, main one first (the API sends the gallery; older data only image_url).
+function recordImages(record) {
+  if (record.image_urls?.length) return record.image_urls;
+  return record.image_url ? [record.image_url] : [];
+}
+
 function renderRecordRow(record) {
-  const thumbnail = record.image_url
-    ? `<img class="record-thumbnail" src="${escapeHtml(record.image_url)}" alt="" loading="lazy">`
+  const images = recordImages(record);
+  const thumbnail = images.length
+    ? `<span class="record-thumbnail-wrap"><img class="record-thumbnail" src="${escapeHtml(images[0])}" alt="" loading="lazy">${
+      images.length > 1 ? `<span class="image-count" title="มี ${images.length} รูป">${images.length}</span>` : ""}</span>`
     : `<span class="record-thumbnail placeholder">–</span>`;
   return `<tr>
     <td>${thumbnail}</td>
@@ -64,13 +72,19 @@ function renderRecordRow(record) {
 }
 
 function renderRecordCard(record) {
-  const image = record.image_url
-    ? `<img src="${escapeHtml(record.image_url)}" alt="${escapeHtml(record.title_description || record.registration_no || "ภาพวัตถุ")}" loading="lazy">`
+  const images = recordImages(record);
+  const alt = escapeHtml(record.title_description || record.registration_no || "ภาพวัตถุ");
+  const browse = images.length > 1 ? `
+      <button class="card-image-step previous" type="button" data-card-step="-1" aria-label="ภาพก่อนหน้า">‹</button>
+      <button class="card-image-step next" type="button" data-card-step="1" aria-label="ภาพถัดไป">›</button>
+      <span class="image-count" data-card-image-count>1/${images.length}</span>` : "";
+  const image = images.length
+    ? `<img src="${escapeHtml(images[0])}" alt="${alt}" loading="lazy" data-card-image>${browse}`
     : `<div class="record-image-placeholder">ยังไม่มีภาพ</div>`;
   const selected = selection.active && selection.ids.has(record.id) ? " selected" : "";
   return `<article class="record-card${selected}" data-record-id="${record.id}" tabindex="0">
     ${selectBox(record)}
-    <div class="record-image">${image}</div>
+    <div class="record-image" data-card-images="${escapeHtml(JSON.stringify(images))}" data-card-index="0">${image}</div>
     <div class="record-card-body">
       <p class="record-accession">${compact(record.registration_no, "ไม่มีเลขทะเบียน")}</p>
       <h3>${compact(record.title_description, "ไม่ระบุรายการ")}</h3>
@@ -79,6 +93,22 @@ function renderRecordCard(record) {
       <p class="record-source">${escapeHtml(record.source_sheet || record.source_name || "ไม่ระบุแหล่งข้อมูล")}</p>
     </div>
   </article>`;
+}
+
+// Flip through a card's pictures without opening the record.
+function bindCardImageSteps() {
+  document.querySelectorAll("[data-card-step]").forEach((button) => {
+    button.addEventListener("keydown", (event) => event.stopPropagation());
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const frame = button.closest(".record-image");
+      const images = JSON.parse(frame.dataset.cardImages);
+      const index = (Number(frame.dataset.cardIndex) + Number(button.dataset.cardStep) + images.length) % images.length;
+      frame.dataset.cardIndex = index;
+      frame.querySelector("[data-card-image]").src = images[index];
+      frame.querySelector("[data-card-image-count]").textContent = `${index + 1}/${images.length}`;
+    });
+  });
 }
 
 export function createExplorerController({ navigate }) {
@@ -264,6 +294,7 @@ export function createExplorerController({ navigate }) {
     $("#next-page").disabled = state.page * state.pageSize >= data.total;
     bindRecordLinks();
     bindSelectBoxes();
+    bindCardImageSteps();
     document.querySelectorAll(".record-card").forEach((card) => {
       const openDetail = () => navigate("detail", card.dataset.recordId);
       card.addEventListener("click", openDetail);

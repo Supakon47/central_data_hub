@@ -90,7 +90,9 @@ def inspect_google_sheet_images(source_name: str) -> dict:
             "images_matched": extracted.exported_count,
             "images_ignored": extracted.ignored_count,
             "matched_rows": {sheet: sorted(rows) for sheet, rows in extracted.urls_by_sheet_row.items()},
-            "duplicate_image_rows": {sheet: sorted(rows) for sheet, rows in extracted.duplicate_rows_by_sheet.items()},
+            "rows_with_several_images": {
+                sheet: sorted(rows) for sheet, rows in extracted.galleries_by_sheet_row.items()
+            },
             "message": (
                 "พบภาพและจับคู่กับแถวได้" if extracted.exported_count else
                 "Google export สำเร็จ แต่ยังไม่พบภาพที่จับคู่กับคอลัมน์รูปภาพ"
