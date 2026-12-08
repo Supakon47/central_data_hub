@@ -107,12 +107,39 @@ def stable_row_key(row: list[object], indexes: dict[str, int], row_number: int) 
     return f"row-{row_number}", None
 
 
+MULTIPLE_IMAGES_MESSAGE = "พบรูปภาพฝังมากกว่า 1 รูปในช่องรูปภาพ จึงไม่จับคู่รูปอัตโนมัติ"
+
+
+def add_row_issue(session, record: Record, code: str, message: str) -> None:
+    """Flag a problem on an imported row once: re-importing the same file must not repeat open issues."""
+    already_open = session.scalar(select(DataQualityIssue.id).where(
+        DataQualityIssue.record_id == record.id,
+        DataQualityIssue.code == code,
+        DataQualityIssue.is_resolved.is_(False),
+    ))
+    if already_open is None:
+        session.add(DataQualityIssue(
+            source_id=record.source_id,
+            record_id=record.id,
+            source_sheet=record.source_sheet,
+            source_row_number=record.source_row_number,
+            severity="warning",
+            code=code,
+            message=message,
+        ))
+
+
+def is_cell_image_formula(value: object) -> bool:
+    """WPS Office leaves =DISPIMG("ID_...",1) as a picture cell's text; the picture is imported instead."""
+    return isinstance(value, str) and value.lstrip().upper().startswith(("=DISPIMG(", "=_XLFN.DISPIMG("))
+
+
 def canonical_payload(row: list[object], headers: list[str]) -> tuple[dict, dict]:
     indexes = {header: index for index, header in enumerate(headers) if header}
     raw_data = {
         headers[index] or f"column_{index + 1}": clean_multiline_text(value)
         for index, value in enumerate(row)
-        if value not in (None, "")
+        if value not in (None, "") and not is_cell_image_formula(value)
     }
     payload = {
         "registration_no": first_value(row, indexes, FIELD_ALIASES["registration_no"]),
@@ -258,15 +285,7 @@ def sync_tabular_sheets(
                 record.source_url = sheet.source_url
                 if row_number in sheet.duplicate_embedded_image_rows:
                     run.error_count += 1
-                    session.add(DataQualityIssue(
-                        source_id=source.id,
-                        record_id=record.id,
-                        source_sheet=sheet.name,
-                        source_row_number=row_number,
-                        severity="warning",
-                        code="MULTIPLE_EMBEDDED_IMAGES",
-                        message="พบรูปภาพฝังมากกว่า 1 รูปในช่องรูปภาพ จึงไม่จับคู่รูปอัตโนมัติ",
-                    ))
+                    add_row_issue(session, record, "MULTIPLE_EMBEDDED_IMAGES", MULTIPLE_IMAGES_MESSAGE)
                 continue
             if record is None:
                 record = Record(
@@ -294,26 +313,10 @@ def sync_tabular_sheets(
 
             if not payload["registration_no"]:
                 run.error_count += 1
-                session.add(DataQualityIssue(
-                    source_id=source.id,
-                    record_id=record.id,
-                    source_sheet=sheet.name,
-                    source_row_number=row_number,
-                    severity="warning",
-                    code="MISSING_REGISTRATION_NO",
-                    message="แถวนี้ไม่มีเลขทะเบียน",
-                ))
+                add_row_issue(session, record, "MISSING_REGISTRATION_NO", "แถวนี้ไม่มีเลขทะเบียน")
             if row_number in sheet.duplicate_embedded_image_rows:
                 run.error_count += 1
-                session.add(DataQualityIssue(
-                    source_id=source.id,
-                    record_id=record.id,
-                    source_sheet=sheet.name,
-                    source_row_number=row_number,
-                    severity="warning",
-                    code="MULTIPLE_EMBEDDED_IMAGES",
-                    message="พบรูปภาพฝังมากกว่า 1 รูปในช่องรูปภาพ จึงไม่จับคู่รูปอัตโนมัติ",
-                ))
+                add_row_issue(session, record, "MULTIPLE_EMBEDDED_IMAGES", MULTIPLE_IMAGES_MESSAGE)
 
         after = (run.rows_read, run.rows_inserted, run.rows_updated, run.rows_skipped, run.error_count)
         for name, start, end in zip(("rows_read", "inserted", "updated", "unchanged", "issues"), before, after,

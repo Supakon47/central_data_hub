@@ -1,5 +1,7 @@
 """Extract embedded XLSX images by their worksheet anchor without altering the workbook."""
 
+import contextlib
+import re
 import xml.etree.ElementTree as ElementTree
 import zipfile
 import zlib
@@ -18,8 +20,12 @@ NS = {
     "drawing_main": "http://schemas.openxmlformats.org/drawingml/2006/main",
     "rich_value_rel": "http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel",
     "rich_data": "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata",
+    "wps": "http://www.wps.cn/officeDocument/2017/etCustomData",
 }
 SUPPORTED_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".bmp"}
+WPS_CELL_IMAGES_PART = "xl/cellimages.xml"
+# WPS Office puts a picture in a cell as =DISPIMG("ID_...",1); the id names a picture in cellimages.xml.
+DISPIMG_PATTERN = re.compile(r'DISPIMG\(\s*"([^"]+)"')
 
 
 @dataclass
@@ -111,6 +117,44 @@ def _rich_value_media_parts(archive: zipfile.ZipFile) -> dict[int, str]:
     return media_parts
 
 
+def _wps_cell_image_parts(archive: zipfile.ZipFile, workbook_rels: dict[str, str]) -> dict[str, str]:
+    """Map a WPS Office cell-image id (``ID_...``) to its image package part.
+
+    Files saved by WPS Office keep pictures placed in a cell in ``xl/cellimages.xml``
+    and the cell itself only holds ``=DISPIMG("ID_...",1)``. Excel shows nothing
+    for these cells, so the drawing and Rich Data readers above never see them.
+    """
+    part = next(
+        (_resolve("xl/workbook.xml", target) for target in workbook_rels.values()
+         if target.lower().endswith("cellimages.xml")),
+        WPS_CELL_IMAGES_PART,
+    )
+    root = _entry_xml(archive, part)
+    if root is None:
+        return {}
+    relationships = _relationships(archive, _relationship_name(part))
+    media_parts: dict[str, str] = {}
+    for picture in root.iter(f"{{{NS['drawing']}}}pic"):
+        properties = picture.find("drawing:nvPicPr/drawing:cNvPr", NS)
+        blip = picture.find(".//drawing_main:blip", NS)
+        if properties is None or blip is None:
+            continue
+        target = relationships.get(blip.attrib.get(f"{{{NS['rel']}}}embed") or "")
+        name = properties.attrib.get("name")
+        if name and target:
+            media_parts[name] = _resolve(part, target)
+    return media_parts
+
+
+def _dispimg_id(cell: ElementTree.Element) -> str | None:
+    """The WPS picture id a cell displays, read from its formula or cached text."""
+    for tag in ("main:f", "main:v"):
+        match = DISPIMG_PATTERN.search(cell.findtext(tag, default="", namespaces=NS))
+        if match:
+            return match.group(1)
+    return None
+
+
 def _metadata_rich_value_indexes(archive: zipfile.ZipFile) -> dict[int, int]:
     """Map the one-based worksheet ``vm`` value to a Rich Data value index."""
     metadata = _entry_xml(archive, "xl/metadata.xml")
@@ -160,25 +204,27 @@ def extract_embedded_images(
         candidates: dict[tuple[str, int], list[str]] = defaultdict(list)
         rich_media_parts = _rich_value_media_parts(archive)
         rich_value_indexes = _metadata_rich_value_indexes(archive)
+        wps_media_parts = _wps_cell_image_parts(archive, workbook_rels)
         for sheet_name, sheet_part in sheets.items():
             expected_column = photo_columns_by_sheet.get(sheet_name)
             if expected_column is None:
                 continue
             worksheet = _entry_xml(archive, sheet_part)
-            if worksheet is not None and rich_media_parts and rich_value_indexes:
+            if worksheet is not None and (rich_media_parts and rich_value_indexes or wps_media_parts):
                 for cell in worksheet.findall(".//main:c", NS):
                     coordinates = _cell_coordinates(cell.attrib.get("r", ""))
-                    metadata_value = cell.attrib.get("vm")
-                    if coordinates is None or not metadata_value:
+                    if coordinates is None:
                         continue
                     column, row_number = coordinates
                     if column != expected_column:
                         continue
-                    try:
-                        rich_value_index = rich_value_indexes[int(metadata_value)]
-                    except (KeyError, ValueError):
-                        continue
-                    media_part = rich_media_parts.get(rich_value_index)
+                    media_part = None
+                    metadata_value = cell.attrib.get("vm")
+                    if metadata_value:
+                        with contextlib.suppress(KeyError, ValueError):
+                            media_part = rich_media_parts.get(rich_value_indexes[int(metadata_value)])
+                    elif wps_media_parts:
+                        media_part = wps_media_parts.get(_dispimg_id(cell) or "")
                     if media_part and Path(media_part).suffix.lower() in SUPPORTED_SUFFIXES:
                         candidates[(sheet_name, row_number)].append(media_part)
             sheet_rels = _relationships(archive, _relationship_name(sheet_part))
