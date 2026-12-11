@@ -20,13 +20,30 @@ def list_location_match_candidates(
     title: str | None = Query(default=None, pattern="^(match|conflict)$"),
     q: str | None = Query(default=None, max_length=100),
     kind: str | None = Query(default=None, pattern="^(exact|piece)$"),
+    evidence: str | None = Query(default=None, pattern="^(agree|no_title|differ)$"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict:
     """Find reviewable links; this endpoint never creates a relationship."""
     return locations.match_candidates(
         session, source_id, limit, offset=offset, location_source_id=location_source_id, title=title, q=q,
-        kind=kind,
+        kind=kind, evidence=evidence,
+    )
+
+
+@router.get("/api/admin/location-match-candidates/pairs")
+def list_location_match_candidate_pairs(
+    session: SessionDep,
+    _: ReviewerDep,
+    location_source_id: int | None = None,
+    title: str | None = Query(default=None, pattern="^(match|conflict)$"),
+    q: str | None = Query(default=None, max_length=100),
+    kind: str | None = Query(default=None, pattern="^(exact|piece)$"),
+    evidence: str | None = Query(default=None, pattern="^(agree|no_title|differ)$"),
+) -> dict:
+    """Ids of every pending pair passing the filters, for selecting them all; decides nothing."""
+    return locations.candidate_pair_ids(
+        session, location_source_id=location_source_id, title=title, q=q, kind=kind, evidence=evidence,
     )
 
 

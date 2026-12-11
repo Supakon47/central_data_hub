@@ -155,3 +155,11 @@
     grid-template-columns: 1fr;
   }
 }
+/* A pair whose titles cannot be compared: only the number links it. */
+.badge.evidence-no-title {
+  background: var(--badge-empty);
+  max-width: none;
+}
+.badge.evidence-agree {
+  max-width: none;
+}

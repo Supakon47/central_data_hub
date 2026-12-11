@@ -86,8 +86,9 @@
     </summary>
     <form id="match-filter-form" class="filters match-filters">
       <label>แหล่งตำแหน่ง<select id="match-source-filter"><option value="">ทุกแหล่ง</option></select></label>
-      <label>ชื่อวัตถุสองฝั่ง<select id="match-title-filter">
-        <option value="">ทั้งหมด</option><option value="match">ตรงกัน</option><option value="conflict">ไม่ตรงกัน</option>
+      <label>หลักฐานจากชื่อ<select id="match-evidence-filter">
+        <option value="">ทั้งหมด</option><option value="agree">ชื่อตรงกัน</option>
+        <option value="no_title">ไม่มีชื่อให้เทียบ (เทียบได้แค่เลข)</option><option value="differ">ชื่อต่างกัน</option>
       </select></label>
       <label>แบบที่จับคู่<select id="match-kind-filter">
         <option value="">ทั้งหมด</option><option value="exact">เลขตรงกัน</option><option value="piece">ชิ้นส่วนของชุด</option>
@@ -99,6 +100,7 @@
     <p id="location-match-summary" class="muted"></p>
     <div id="match-bulk-bar" class="match-bulk-bar" hidden>
       <label class="checkbox"><input id="match-select-all" type="checkbox" />เลือกทั้งหน้า</label>
+      <button id="match-select-filtered" type="button" class="small secondary">เลือกทุกคู่ที่ตรงตัวกรอง</button>
       <input id="match-note" maxlength="2000" placeholder="หมายเหตุ/เหตุผล (ไม่บังคับ) บันทึกกับทุกคู่ที่กดในครั้งนี้" />
       <button id="match-bulk-approve" type="button">อนุมัติที่เลือก</button>
       <button id="match-bulk-reject" type="button" class="secondary">ไม่ใช่รายการเดียวกัน (ที่เลือก)</button>

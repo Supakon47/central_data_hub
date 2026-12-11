@@ -47,9 +47,12 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const kind = candidate.piece
       ? `<span class="badge piece-badge" title="เลขในห้องคลังเป็นเลขชิ้นส่วน (/n หรือ (n)) ของเลขในทะเบียน">ชิ้นส่วนของชุด</span>`
       : `<span class="badge">เลขทะเบียนตรงกัน</span>`;
-    const caution = candidate.title_conflict
-      ? `${candidate.piece ? `${kind} ` : ""}<span class="quality-severity warning">ชื่อวัตถุไม่ตรงกัน</span>`
-      : kind;
+    const evidence = {
+      agree: `<span class="badge evidence-agree">ชื่อตรงกัน</span>`,
+      no_title: `<span class="badge evidence-no-title" title="ฝั่งใดฝั่งหนึ่งไม่มีชื่อวัตถุ จึงยืนยันได้จากเลขทะเบียนอย่างเดียว">ไม่มีชื่อให้เทียบ</span>`,
+      differ: `<span class="quality-severity warning">ชื่อวัตถุไม่ตรงกัน</span>`,
+    }[candidate.evidence] || "";
+    const caution = `${kind} ${evidence}`;
     const actions = isAdmin
       ? `<div class="location-match-actions">
           <button class="small" data-location-match-approve="${candidate.object_record.id}:${candidate.location_record.id}">อนุมัติการเชื่อม</button>
@@ -318,14 +321,39 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
 
   let matchOffset = 0;
 
+  // Tick every pending pair that passes the current filters, across all pages.
+  async function selectFiltered() {
+    const params = matchParams();
+    params.delete("offset");
+    params.delete("limit");
+    const button = $("#match-select-filtered");
+    const restore = setBusy(button, "กำลังเลือก…");
+    try {
+      const result = await adminFetch(`/api/admin/location-match-candidates/pairs?${params}`);
+      result.pairs.forEach((pair) => selectedMatches.add(`${pair.object_record_id}:${pair.location_record_id}`));
+      document.querySelectorAll("#location-match-body [data-match-pair]").forEach((box) => {
+        box.checked = selectedMatches.has(box.dataset.matchPair);
+      });
+      if (result.total > result.pairs.length) {
+        window.alert(`เลือกได้ครั้งละไม่เกิน ${result.limit.toLocaleString()} คู่ `
+          + `จึงเลือกไว้ ${result.pairs.length.toLocaleString()} จาก ${result.total.toLocaleString()} คู่`);
+      }
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      restore();
+      updateSelectedCount();
+    }
+  }
+
   function matchParams() {
     const params = new URLSearchParams({ offset: String(matchOffset), limit: $("#match-page-size").value });
     const source = $("#match-source-filter").value;
-    const title = $("#match-title-filter").value;
+    const evidence = $("#match-evidence-filter").value;
     const kind = $("#match-kind-filter").value;
     const query = $("#match-query").value.trim();
     if (source) params.set("location_source_id", source);
-    if (title) params.set("title", title);
+    if (evidence) params.set("evidence", evidence);
     if (kind) params.set("kind", kind);
     if (query) params.set("q", query);
     return params;
@@ -386,7 +414,9 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     let summary = matches.message;
     if (matches.total) {
       summary = `ตรงตัวกรอง ${matches.total.toLocaleString()} คู่ จากที่รอตรวจ ${matches.counts.all.toLocaleString()} คู่`
-        + ` · ชื่อไม่ตรงกัน ${matches.counts.title_conflict.toLocaleString()} คู่`
+        + ` · ชื่อตรงกัน ${matches.counts.by_evidence.agree.toLocaleString()}`
+        + ` · ไม่มีชื่อให้เทียบ ${matches.counts.by_evidence.no_title.toLocaleString()}`
+        + ` · ชื่อต่างกัน ${matches.counts.by_evidence.differ.toLocaleString()}`
         + ` · ชิ้นส่วนของชุด ${matches.counts.piece.toLocaleString()} คู่ · ${matches.message}`;
     } else if (matches.counts.all) {
       summary = "ไม่มีคู่ที่ตรงตัวกรองนี้";
@@ -401,6 +431,8 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     $("#match-previous").disabled = matches.offset === 0;
     $("#match-next").disabled = matches.offset + pageSize >= matches.total;
     $("#match-bulk-bar").hidden = !isAdmin || (!matches.items.length && !selectedMatches.size);
+    $("#match-select-filtered").textContent = `เลือกทุกคู่ที่ตรงตัวกรอง (${matches.total.toLocaleString()} คู่)`;
+    $("#match-select-filtered").disabled = !matches.total;
     updateSelectedCount();
     bindActions("#location-match-body");
   }
@@ -409,7 +441,9 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const pairs = selectedPairs();
     if (!pairs.length) return;
     const action = decision === "approved" ? "อนุมัติการเชื่อม" : "ระบุว่าไม่ใช่รายการเดียวกัน";
-    const question = `ยืนยัน${action} ${pairs.length.toLocaleString()} คู่ที่เลือกใช่หรือไม่? `
+    const evidence = $("#match-evidence-filter");
+    const scope = evidence.value ? ` (ตัวกรอง: ${evidence.selectedOptions[0].textContent})` : "";
+    const question = `ยืนยัน${action} ${pairs.length.toLocaleString()} คู่ที่เลือก${scope}ใช่หรือไม่? `
       + "ระบบบันทึกผลและประวัติแยกทีละคู่ ยกเลิกภายหลังได้ และไม่แก้ Excel ต้นทาง";
     if (!window.confirm(question)) return;
     const button = $(decision === "approved" ? "#match-bulk-approve" : "#match-bulk-reject");
@@ -420,6 +454,9 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       const refused = [];
       const note = $("#match-note").value.trim() || null;
       for (let start = 0; start < pairs.length; start += BULK_REVIEW_LIMIT) {
+        if (pairs.length > BULK_REVIEW_LIMIT) {
+          button.textContent = `กำลังบันทึก ${start.toLocaleString()}/${pairs.length.toLocaleString()}…`;
+        }
         const part = pairs.slice(start, start + BULK_REVIEW_LIMIT);
         const result = await adminFetch("/api/admin/location-match-reviews/bulk", {
           method: "POST",
@@ -610,6 +647,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       });
       updateSelectedCount();
     });
+    $("#match-select-filtered").addEventListener("click", selectFiltered);
     $("#match-bulk-approve").addEventListener("click", () => reviewSelected("approved"));
     $("#match-bulk-reject").addEventListener("click", () => reviewSelected("rejected"));
     $("#data-request-download").addEventListener("click", () => {

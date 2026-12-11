@@ -231,6 +231,80 @@ def location_candidates(index: LocationIndex, key: str | None) -> tuple[list[Loc
     return list(index.pieces.get(key, [])), True
 
 
+EVIDENCE_FILTERS = ("agree", "no_title", "differ")
+EVIDENCE_LABELS = {"agree": "ชื่อตรงกัน", "no_title": "ไม่มีชื่อให้เทียบ", "differ": "ชื่อต่างกัน"}
+# Most pairs one call may select for a bulk decision.
+MAX_SELECTABLE_PAIRS = 10000
+
+
+def title_evidence(object_title: str | None, location_title: str | None) -> str:
+    """What the two titles say about a pair: they agree, one is blank, or they differ."""
+    if not clean_text(object_title) or not clean_text(location_title):
+        return "no_title"
+    return "differ" if titles_conflict(object_title, location_title) else "agree"
+
+
+class PendingPair(NamedTuple):
+    registration_no: str
+    object_row: LocationIndexRow
+    location_row: LocationIndexRow
+    evidence: str
+    piece: bool
+
+
+def _pending_pairs(
+    session: Session,
+    source_id: int | None = None,
+    location_source_id: int | None = None,
+    title: str | None = None,
+    q: str | None = None,
+    kind: str | None = None,
+    evidence: str | None = None,
+) -> tuple[list[PendingPair], list[PendingPair]]:
+    """Every unreviewed pair, and those passing the filters (see ``match_candidates``)."""
+    index = location_index(session)
+    reviewed_pairs = set(session.execute(
+        select(LocationMatchReview.object_record_id, LocationMatchReview.location_record_id)
+    ).tuples())
+    pairs: list[PendingPair] = []
+
+    def add(registration_no: str, object_rows: list, location_rows: list, piece: bool) -> None:
+        for object_row in object_rows:
+            for location_row in location_rows:
+                if (object_row.id, location_row.id) not in reviewed_pairs:
+                    pairs.append(PendingPair(
+                        registration_no, object_row, location_row,
+                        title_evidence(object_row.title_description, location_row.title_description), piece,
+                    ))
+
+    for registration_no, group in sorted(index.groups.items()):
+        candidates = [row for row in group if row.source_id == source_id] if source_id else group
+        location_rows = [row for row in candidates if row.is_storage and row.location]
+        if location_rows:
+            # A storage-list row with a blank shelf is still a storage row, never an object row.
+            add(registration_no, [row for row in candidates if not row.is_storage], location_rows, False)
+    for registration_no, piece_rows in sorted(index.pieces.items()):
+        object_rows = [
+            row for row in index.groups.get(registration_no, [])
+            if not row.is_storage and (not source_id or row.source_id == source_id)
+        ]
+        add(registration_no, object_rows, [row for row in piece_rows if not source_id or row.source_id == source_id],
+            True)
+
+    query = re.sub(r"\s+", "", q or "").upper()
+    filtered = [
+        pair for pair in pairs
+        if (not location_source_id or pair.location_row.source_id == location_source_id)
+        and (title != "match" or pair.evidence != "differ")
+        and (title != "conflict" or pair.evidence == "differ")
+        and (not evidence or pair.evidence == evidence)
+        and (kind != "exact" or not pair.piece)
+        and (kind != "piece" or pair.piece)
+        and (not query or query in pair.registration_no or query in (pair.location_row.key or ""))
+    ]
+    return pairs, filtered
+
+
 def match_candidates(
     session: Session,
     source_id: int | None,
@@ -240,69 +314,36 @@ def match_candidates(
     title: str | None = None,
     q: str | None = None,
     kind: str | None = None,
+    evidence: str | None = None,
 ) -> dict:
     """Pairs with matching registration numbers that no one has reviewed yet.
 
     ``source_id`` keeps only rows of one source on both sides (older behaviour);
     ``location_source_id`` keeps pairs whose storage row comes from that source;
-    ``title`` is "match" or "conflict"; ``q`` matches part of the registration;
+    ``title`` is "match" or "conflict" (older filter); ``evidence`` is "agree",
+    "no_title" (one side has no title, so only the number links them) or "differ";
+    ``q`` matches part of the registration;
     ``kind`` is "exact" (same number) or "piece" (a piece of the object's set).
     ``counts`` describe every pending pair before these filters, so the
     page can show how many pairs each choice would give.
     """
-    index = location_index(session)
-    reviewed_pairs = set(session.execute(
-        select(LocationMatchReview.object_record_id, LocationMatchReview.location_record_id)
-    ).tuples())
-    pairs = []
-    for registration_no, group in sorted(index.groups.items()):
-        candidates = [row for row in group if row.source_id == source_id] if source_id else group
-        location_rows = [row for row in candidates if row.is_storage and row.location]
-        if not location_rows:
-            continue
-        # A storage-list row with a blank shelf is still a storage row, never an object row.
-        object_rows = [row for row in candidates if not row.is_storage]
-        for object_row in object_rows:
-            for location_row in location_rows:
-                if (object_row.id, location_row.id) not in reviewed_pairs:
-                    conflict = titles_conflict(object_row.title_description, location_row.title_description)
-                    pairs.append((registration_no, object_row, location_row, conflict, False))
-    for registration_no, piece_rows in sorted(index.pieces.items()):
-        object_rows = [
-            row for row in index.groups.get(registration_no, [])
-            if not row.is_storage and (not source_id or row.source_id == source_id)
-        ]
-        location_rows = [row for row in piece_rows if not source_id or row.source_id == source_id]
-        for object_row in object_rows:
-            for location_row in location_rows:
-                if (object_row.id, location_row.id) not in reviewed_pairs:
-                    conflict = titles_conflict(object_row.title_description, location_row.title_description)
-                    pairs.append((registration_no, object_row, location_row, conflict, True))
-
-    by_source = Counter(pair[2].source_id for pair in pairs)
+    pairs, filtered = _pending_pairs(session, source_id, location_source_id, title, q, kind, evidence)
+    by_source = Counter(pair.location_row.source_id for pair in pairs)
     names = dict(session.execute(select(DataSource.id, DataSource.name)).all()) if by_source else {}
+    by_evidence = Counter(pair.evidence for pair in pairs)
     counts = {
         "all": len(pairs),
-        "title_conflict": sum(pair[3] for pair in pairs),
-        "piece": sum(pair[4] for pair in pairs),
+        "title_conflict": by_evidence["differ"],
+        "piece": sum(pair.piece for pair in pairs),
+        "by_evidence": {key: by_evidence[key] for key in EVIDENCE_FILTERS},
         "by_location_source": [
             {"source_id": source, "source_name": names.get(source), "count": count}
             for source, count in sorted(by_source.items(), key=lambda item: names.get(item[0]) or "")
         ],
     }
 
-    query = re.sub(r"\s+", "", q or "").upper()
-    filtered = [
-        pair for pair in pairs
-        if (not location_source_id or pair[2].source_id == location_source_id)
-        and (title != "match" or not pair[3])
-        and (title != "conflict" or pair[3])
-        and (kind != "exact" or not pair[4])
-        and (kind != "piece" or pair[4])
-        and (not query or query in pair[0] or query in (pair[2].key or ""))
-    ]
     shown = filtered[offset:offset + limit]
-    record_ids = {row.id for _, object_row, location_row, *_ in shown for row in (object_row, location_row)}
+    record_ids = {row.id for pair in shown for row in (pair.object_row, pair.location_row)}
     records = {
         record.id: record
         for record in session.scalars(
@@ -311,14 +352,17 @@ def match_candidates(
     } if record_ids else {}
     items = [
         {
-            "registration_no": registration_no,
-            "object_record": record_summary(records[object_row.id]),
-            "location_record": {**record_summary(records[location_row.id]), "location": location_row.location},
-            "title_conflict": conflict,
-            "piece": piece,
+            "registration_no": pair.registration_no,
+            "object_record": record_summary(records[pair.object_row.id]),
+            "location_record": {
+                **record_summary(records[pair.location_row.id]), "location": pair.location_row.location,
+            },
+            "title_conflict": pair.evidence == "differ",
+            "evidence": pair.evidence,
+            "piece": pair.piece,
             "requires_review": True,
         }
-        for registration_no, object_row, location_row, conflict, piece in shown
+        for pair in shown
     ]
     return {
         "total": len(filtered),
@@ -326,6 +370,31 @@ def match_candidates(
         "items": items,
         "counts": counts,
         "message": "รายการนี้เป็นเพียงข้อเสนอการจับคู่ ยังไม่เปลี่ยนข้อมูลตำแหน่งของวัตถุ",
+    }
+
+
+def candidate_pair_ids(
+    session: Session,
+    location_source_id: int | None = None,
+    title: str | None = None,
+    q: str | None = None,
+    kind: str | None = None,
+    evidence: str | None = None,
+) -> dict:
+    """Every pending pair passing the filters, as ids, so staff can select them all at once.
+
+    Selecting is not deciding: each pair is still saved by a staff decision.
+    """
+    _, filtered = _pending_pairs(
+        session, location_source_id=location_source_id, title=title, q=q, kind=kind, evidence=evidence,
+    )
+    return {
+        "total": len(filtered),
+        "limit": MAX_SELECTABLE_PAIRS,
+        "pairs": [
+            {"object_record_id": pair.object_row.id, "location_record_id": pair.location_row.id}
+            for pair in filtered[:MAX_SELECTABLE_PAIRS]
+        ],
     }
 
 

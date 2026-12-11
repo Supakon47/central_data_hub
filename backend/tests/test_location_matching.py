@@ -161,3 +161,55 @@ def test_bulk_review_accepts_at_most_200_pairs(admin_client, pilot):
     pair = {"object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_a"].id}
     too_many = {"decision": "approved", "pairs": [pair] * 201}
     assert admin_client.post("/api/admin/location-match-reviews/bulk", json=too_many).status_code == 422
+
+
+@pytest.fixture
+def evidence(session):
+    """Pairs whose titles agree, differ, or cannot be compared because one is blank."""
+    register = add_source(session, "บัญชีเดินทุ่ง")
+    room = add_source(session, "ห้องโลหะ 2")
+    rows = {
+        "agree": add_record(session, register, "99/1/2565", "เงินท้อกน่าน"),
+        "differ": add_record(session, register, "99/2/2565", "พระพิมพ์"),
+        "blank": add_record(session, register, "99/3/2565", None),
+        "agree_shelf": add_record(session, room, "99/1/2565", "เงินท้อกน่าน ทรงกลม", shelf="C2-1/1.1"),
+        "differ_shelf": add_record(session, room, "99/2/2565", "กลองเปิงมาง", shelf="C2-1/1.2"),
+        "blank_shelf": add_record(session, room, "99/3/2565", "มีด", shelf="C2-1/1.3"),
+    }
+    session.commit()
+    return rows
+
+
+def test_pairs_carry_title_evidence_and_can_be_filtered(client, evidence):
+    data = client.get("/api/location-match-candidates").json()
+    assert data["counts"]["by_evidence"] == {"agree": 1, "no_title": 1, "differ": 1}
+    by_object = {item["object_record"]["id"]: item for item in data["items"]}
+    assert by_object[evidence["agree"].id]["evidence"] == "agree"
+    assert by_object[evidence["blank"].id]["evidence"] == "no_title"
+    assert by_object[evidence["blank"].id]["title_conflict"] is False
+    assert by_object[evidence["differ"].id]["title_conflict"] is True
+    only = client.get("/api/location-match-candidates", params={"evidence": "no_title"}).json()
+    assert [item["object_record"]["id"] for item in only["items"]] == [evidence["blank"].id]
+    assert client.get("/api/location-match-candidates", params={"evidence": "maybe"}).status_code == 422
+
+
+def test_every_filtered_pair_can_be_selected_then_approved(admin_client, evidence):
+    selected = admin_client.get(
+        "/api/admin/location-match-candidates/pairs", params={"evidence": "agree"},
+    ).json()
+    assert selected["total"] == 1
+    assert selected["pairs"] == [
+        {"object_record_id": evidence["agree"].id, "location_record_id": evidence["agree_shelf"].id},
+    ]
+    # Selecting decides nothing; the pair waits until staff approve it.
+    assert admin_client.get("/api/location-match-candidates").json()["total"] == 3
+    admin_client.post("/api/admin/location-match-reviews/bulk", json={
+        "decision": "approved", "pairs": selected["pairs"],
+    }).raise_for_status()
+    assert admin_client.get("/api/location-match-candidates").json()["counts"]["by_evidence"] == {
+        "agree": 0, "no_title": 1, "differ": 1,
+    }
+
+
+def test_selecting_every_filtered_pair_needs_an_administrator(client, evidence):
+    assert client.get("/api/admin/location-match-candidates/pairs").status_code in {401, 403}
