@@ -27,6 +27,7 @@ def list_records(
     period: str | None = None,
     material_group: str | None = None,
     period_group: str | None = None,
+    object_group: str | None = Query(default=None, max_length=32),
     status_data_check: str | None = None,
     status_photographed: str | None = None,
     status_antique: str | None = None,
@@ -47,7 +48,7 @@ def list_records(
     """One page of records; with ``ids_only``, every matching id (up to the bulk-move limit) instead."""
     record_filters = filters.RecordFilters(
         q=q, source_id=source_id, source_sheet=source_sheet, material=material, period=period,
-        material_group=material_group, period_group=period_group,
+        material_group=material_group, period_group=period_group, object_group=object_group,
         status_data_check=status_data_check, status_photographed=status_photographed,
         status_antique=status_antique, status_storage=status_storage,
         registration_year=registration_year, attention=attention,

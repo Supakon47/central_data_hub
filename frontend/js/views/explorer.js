@@ -132,6 +132,7 @@ export function createExplorerController({ navigate }) {
       "q",
       "source_sheet",
       "registration_year",
+      "object_group",
       "material_group",
       "period_group",
       "status_data_check",
@@ -175,6 +176,7 @@ export function createExplorerController({ navigate }) {
     setOptions("#photo-filter", data.by_photo);
     setOptions("#antique-filter", data.by_antique);
     setOptions("#storage-filter", data.by_storage);
+    setOptions("#object-filter", filterData.object_groups, "value");
     setOptions("#material-filter", filterData.material_groups, "value");
     setOptions("#period-filter", filterData.period_groups, "value");
     setOptions("#room-filter", placementData.rooms, "value");
