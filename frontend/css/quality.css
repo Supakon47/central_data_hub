@@ -168,3 +168,11 @@
 .badge.evidence-agree {
   max-width: none;
 }
+
+#match-selected-count.selection-elsewhere {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  border-radius: 6px;
+  font-weight: 600;
+  padding: 2px 8px;
+}

@@ -13,25 +13,15 @@ function renderSelectOptions(items, selectedValue = "") {
 
 // Location pairs ticked for one bulk decision, as "objectId:locationId". Kept across pages,
 // filters and tabs, and in sessionStorage so a reload of this browser tab keeps them too.
-const SELECTED_MATCHES_KEY = "central-data-hub:selected-location-pairs";
 const BULK_REVIEW_LIMIT = 200; // schemas.LocationMatchBulkReview.pairs max_length
-const selectedMatches = new Set(readSelectedMatches());
-
-function readSelectedMatches() {
-  try {
-    const saved = JSON.parse(window.sessionStorage.getItem(SELECTED_MATCHES_KEY) || "[]");
-    return Array.isArray(saved) ? saved.filter((pair) => /^\d+:\d+$/.test(pair)) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveSelectedMatches() {
-  try {
-    window.sessionStorage.setItem(SELECTED_MATCHES_KEY, JSON.stringify([...selectedMatches]));
-  } catch {
-    // Storage can be full or blocked; the selection still lasts until the page is reloaded.
-  }
+// Ticked pairs live only in memory for the current filter: a reload or a new filter starts
+// empty, so a large selection made earlier can never ride along with a few new ticks.
+const selectedMatches = new Set();
+try {
+  // Older builds kept the selection across reloads; drop what they left behind.
+  window.sessionStorage.removeItem("central-data-hub:selected-location-pairs");
+} catch {
+  // Storage can be blocked; nothing was saved then either.
 }
 
 export function createQualityController({ bindRecordLinks, loadAudit, loadCatalog }) {
@@ -384,7 +374,6 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   function updateSelectedCount() {
-    saveSelectedMatches();
     const count = selectedMatches.size;
     const boxes = [...document.querySelectorAll("#location-match-body [data-match-pair]")];
     const onPage = boxes.filter((box) => box.checked).length;
@@ -392,6 +381,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     $("#match-selected-count").textContent = count
       ? `เลือก ${count.toLocaleString()} คู่${elsewhere ? ` (อยู่หน้าอื่น ${elsewhere.toLocaleString()} คู่)` : ""}`
       : "ยังไม่ได้เลือก";
+    $("#match-selected-count").classList.toggle("selection-elsewhere", elsewhere > 0);
     $("#match-bulk-approve").disabled = !count;
     $("#match-bulk-reject").disabled = !count;
     $("#match-select-clear").hidden = !count;
@@ -445,9 +435,25 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const action = decision === "approved" ? "อนุมัติการเชื่อม" : "ระบุว่าไม่ใช่รายการเดียวกัน";
     const evidence = $("#match-evidence-filter");
     const scope = evidence.value ? ` (ตัวกรอง: ${evidence.selectedOptions[0].textContent})` : "";
-    const question = `ยืนยัน${action} ${pairs.length.toLocaleString()} คู่ที่เลือก${scope}ใช่หรือไม่? `
-      + "ระบบบันทึกผลและประวัติแยกทีละคู่ ยกเลิกภายหลังได้ และไม่แก้ Excel ต้นทาง";
-    if (!window.confirm(question)) return;
+    const onPage = document.querySelectorAll("#location-match-body [data-match-pair]:checked").length;
+    const elsewhere = pairs.length - onPage;
+    if (elsewhere > 0) {
+      // Pairs the reviewer cannot see right now: make them type the number, not just click OK.
+      const typed = window.prompt(
+        `คำเตือน: กำลัง${action}ทั้งหมด ${pairs.length.toLocaleString()} คู่${scope} `
+        + `ในนี้ ${elsewhere.toLocaleString()} คู่ไม่ได้อยู่บนหน้านี้\n`
+        + `ถ้าตั้งใจจริง พิมพ์จำนวน ${pairs.length} เพื่อยืนยัน (ถ้าไม่ใช่ กดยกเลิก แล้วกด “ล้างที่เลือก”)`,
+      );
+      if (typed === null) return;
+      if (Number(typed.replace(/[,\s]/g, "")) !== pairs.length) {
+        window.alert("จำนวนที่พิมพ์ไม่ตรงกับคู่ที่เลือก ระบบยังไม่ได้บันทึกอะไร");
+        return;
+      }
+    } else {
+      const question = `ยืนยัน${action} ${pairs.length.toLocaleString()} คู่ที่เลือก${scope}ใช่หรือไม่? `
+        + "ระบบบันทึกผลและประวัติแยกทีละคู่ ยกเลิกภายหลังได้ และไม่แก้ Excel ต้นทาง";
+      if (!window.confirm(question)) return;
+    }
     const button = $(decision === "approved" ? "#match-bulk-approve" : "#match-bulk-reject");
     const restore = setBusy(button, "กำลังบันทึก…");
     try {
@@ -467,7 +473,6 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
         saved += result.saved;
         refused.push(...result.refused);
         part.forEach((pair) => selectedMatches.delete(`${pair.object_record_id}:${pair.location_record_id}`));
-        saveSelectedMatches();
       }
       if (refused.length) {
         const reasons = refused.slice(0, 10).map((item) => item.reason).join("\n");
@@ -595,7 +600,6 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
         }),
       });
       selectedMatches.delete(`${objectRecordId}:${locationRecordId}`);
-      saveSelectedMatches();
       await Promise.all([loadDataQuality(), loadCatalog(), loadAudit()]);
     } catch (error) {
       window.alert(error.message);
@@ -620,6 +624,8 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     $("#match-filter-form").addEventListener("submit", (event) => {
       event.preventDefault();
       matchOffset = 0;
+      // A selection belongs to the filter it was made under; a new filter starts empty.
+      selectedMatches.clear();
       loadPanel("candidates");
     });
     $("#match-previous").addEventListener("click", () => {
