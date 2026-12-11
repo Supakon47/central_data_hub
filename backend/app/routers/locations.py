@@ -20,7 +20,7 @@ def list_location_match_candidates(
     title: str | None = Query(default=None, pattern="^(match|conflict)$"),
     q: str | None = Query(default=None, max_length=100),
     kind: str | None = Query(default=None, pattern="^(exact|piece)$"),
-    evidence: str | None = Query(default=None, pattern="^(agree|no_title|differ)$"),
+    evidence: str | None = Query(default=None, pattern="^(agree|category|no_title|differ)$"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict:
@@ -39,7 +39,7 @@ def list_location_match_candidate_pairs(
     title: str | None = Query(default=None, pattern="^(match|conflict)$"),
     q: str | None = Query(default=None, max_length=100),
     kind: str | None = Query(default=None, pattern="^(exact|piece)$"),
-    evidence: str | None = Query(default=None, pattern="^(agree|no_title|differ)$"),
+    evidence: str | None = Query(default=None, pattern="^(agree|category|no_title|differ)$"),
 ) -> dict:
     """Ids of every pending pair passing the filters, for selecting them all; decides nothing."""
     return locations.candidate_pair_ids(

@@ -231,17 +231,64 @@ def location_candidates(index: LocationIndex, key: str | None) -> tuple[list[Loc
     return list(index.pieces.get(key, [])), True
 
 
-EVIDENCE_FILTERS = ("agree", "no_title", "differ")
-EVIDENCE_LABELS = {"agree": "ชื่อตรงกัน", "no_title": "ไม่มีชื่อให้เทียบ", "differ": "ชื่อต่างกัน"}
+EVIDENCE_FILTERS = ("agree", "category", "no_title", "differ")
+EVIDENCE_LABELS = {
+    "agree": "ชื่อตรงกัน", "category": "ชื่อหมวดกว้าง", "no_title": "ไม่มีชื่อให้เทียบ", "differ": "ชื่อต่างกัน",
+}
+# Storage lists often name an object by its category ("เงินโบราณ") where the
+# register describes it ("เงินท้อกน่าน ทรงกลม…"). Each entry is a category
+# title and words, at least one of which the other title must contain, so
+# "เงินโบราณ" softens the warning for a coin but not for "พระพิมพ์".
+# Built from staff reviews (December 2026); add entries as reviews show them.
+CATEGORY_TITLES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("เงินโบราณ", ("เงิน", "พดด้วง", "เหรียญ", "กษาปณ์", "เบี้ย")),
+    ("เงินท็อก", ("เงินท้อก", "เงินท็อก", "เงินท้อค", "เงินท็อค")),
+    ("เงินทวารวดี", ("เงิน", "เหรียญ")),
+    ("เงินพดด้วง", ("พดด้วง",)),
+    ("เหรียญ", ("เหรียญ", "เงิน", "กษาปณ์")),
+    ("เครื่องมือหิน", ("หิน",)),
+    ("เครื่องมือหินขัด", ("หิน",)),
+    ("เครื่องมือหินกะเทาะ", ("หิน",)),
+    ("ตะกรัน", ("ตะกรัน", "แร่")),
+    ("พระมารวิชัย", ("มารวิชัย",)),
+    ("พระสมาธิ", ("สมาธิ",)),
+    ("พระยืน", ("ยืน",)),
+    ("พระทรงเครื่อง", ("ทรงเครื่อง",)),
+    ("เศียรพระ", ("เศียร",)),
+    ("เศียรเทวรูป", ("เศียร",)),
+    ("เศียรบุคคล", ("เศียร",)),
+)
+
+
+def _comparable_title(title: str) -> str:
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", title)).casefold()
+
+
+_CATEGORY_WORDS = {
+    _comparable_title(category): tuple(_comparable_title(word) for word in words)
+    for category, words in CATEGORY_TITLES
+}
+
+
+def is_category_pair(object_title: str, location_title: str) -> bool:
+    """One title is a listed category and the other contains one of its words."""
+    left, right = _comparable_title(object_title), _comparable_title(location_title)
+    for category, other in ((right, left), (left, right)):
+        words = _CATEGORY_WORDS.get(category)
+        if words and any(word in other for word in words):
+            return True
+    return False
 # Most pairs one call may select for a bulk decision.
 MAX_SELECTABLE_PAIRS = 10000
 
 
 def title_evidence(object_title: str | None, location_title: str | None) -> str:
-    """What the two titles say about a pair: they agree, one is blank, or they differ."""
+    """What the two titles say about a pair: agree, one is a category of the other, one is blank, or differ."""
     if not clean_text(object_title) or not clean_text(location_title):
         return "no_title"
-    return "differ" if titles_conflict(object_title, location_title) else "agree"
+    if not titles_conflict(object_title, location_title):
+        return "agree"
+    return "category" if is_category_pair(object_title, location_title) else "differ"
 
 
 class PendingPair(NamedTuple):
@@ -321,6 +368,7 @@ def match_candidates(
     ``source_id`` keeps only rows of one source on both sides (older behaviour);
     ``location_source_id`` keeps pairs whose storage row comes from that source;
     ``title`` is "match" or "conflict" (older filter); ``evidence`` is "agree",
+    "category" (one title is a listed category of the other, see ``CATEGORY_TITLES``),
     "no_title" (one side has no title, so only the number links them) or "differ";
     ``q`` matches part of the registration;
     ``kind`` is "exact" (same number) or "piece" (a piece of the object's set).

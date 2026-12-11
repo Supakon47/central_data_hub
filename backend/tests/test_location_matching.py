@@ -182,7 +182,7 @@ def evidence(session):
 
 def test_pairs_carry_title_evidence_and_can_be_filtered(client, evidence):
     data = client.get("/api/location-match-candidates").json()
-    assert data["counts"]["by_evidence"] == {"agree": 1, "no_title": 1, "differ": 1}
+    assert data["counts"]["by_evidence"] == {"agree": 1, "category": 0, "no_title": 1, "differ": 1}
     by_object = {item["object_record"]["id"]: item for item in data["items"]}
     assert by_object[evidence["agree"].id]["evidence"] == "agree"
     assert by_object[evidence["blank"].id]["evidence"] == "no_title"
@@ -207,9 +207,42 @@ def test_every_filtered_pair_can_be_selected_then_approved(admin_client, evidenc
         "decision": "approved", "pairs": selected["pairs"],
     }).raise_for_status()
     assert admin_client.get("/api/location-match-candidates").json()["counts"]["by_evidence"] == {
-        "agree": 0, "no_title": 1, "differ": 1,
+        "agree": 0, "category": 0, "no_title": 1, "differ": 1,
     }
 
 
 def test_selecting_every_filtered_pair_needs_an_administrator(client, evidence):
     assert client.get("/api/admin/location-match-candidates/pairs").status_code in {401, 403}
+
+
+@pytest.mark.parametrize(("object_title", "location_title", "evidence"), [
+    ("เงินท้อกน่าน ทรงกลม หล่อตัน", "เงินโบราณ", "category"),
+    ("พดด้วง สมัยอยุธยา", "เงินโบราณ", "category"),
+    ("พระพุทธรูปปางมารวิชัย พระพักตร์รูปไข่", "พระมารวิชัย", "category"),
+    ("ขวานหินขัด", "เครื่องมือหินขัด", "category"),
+    # The category's words must appear on the other side.
+    ("พระพิมพ์", "เงินโบราณ", "differ"),
+    ("พระพิมพ์", "ไพ่ตอง", "differ"),
+    # Works whichever side carries the category.
+    ("เหรียญ", "เงินกรุงกัมพูชา", "category"),
+    ("เงินโบราณ", "เงินโบราณ", "agree"),
+    (None, "เงินโบราณ", "no_title"),
+])
+def test_category_titles_soften_the_warning_only_when_they_fit(object_title, location_title, evidence):
+    from app.services.locations import title_evidence
+
+    assert title_evidence(object_title, location_title) == evidence
+
+
+def test_category_pairs_have_their_own_filter(client, session):
+    register = add_source(session, "บัญชีเดินทุ่ง")
+    room = add_source(session, "ห้องโลหะ 2")
+    coin = add_record(session, register, "99/7/2565", "เงินเจียง เชียงแสน")
+    shelf = add_record(session, room, "99/7/2565", "เงินโบราณ", shelf="C2-1/4.2")
+    session.commit()
+    data = client.get("/api/location-match-candidates", params={"evidence": "category"}).json()
+    assert [(item["object_record"]["id"], item["location_record"]["id"]) for item in data["items"]] == [
+        (coin.id, shelf.id),
+    ]
+    assert data["items"][0]["title_conflict"] is False
+    assert data["counts"]["by_evidence"]["category"] == 1

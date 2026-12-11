@@ -49,6 +49,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       : `<span class="badge">เลขทะเบียนตรงกัน</span>`;
     const evidence = {
       agree: `<span class="badge evidence-agree">ชื่อตรงกัน</span>`,
+      category: `<span class="badge evidence-category" title="ฝั่งหนึ่งใช้ชื่อหมวด เช่น “เงินโบราณ” และอีกฝั่งมีคำของหมวดนั้น ควรเปิดดูรายละเอียดก่อนอนุมัติ">ชื่อหมวดกว้าง</span>`,
       no_title: `<span class="badge evidence-no-title" title="ฝั่งใดฝั่งหนึ่งไม่มีชื่อวัตถุ จึงยืนยันได้จากเลขทะเบียนอย่างเดียว">ไม่มีชื่อให้เทียบ</span>`,
       differ: `<span class="quality-severity warning">ชื่อวัตถุไม่ตรงกัน</span>`,
     }[candidate.evidence] || "";
@@ -415,6 +416,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     if (matches.total) {
       summary = `ตรงตัวกรอง ${matches.total.toLocaleString()} คู่ จากที่รอตรวจ ${matches.counts.all.toLocaleString()} คู่`
         + ` · ชื่อตรงกัน ${matches.counts.by_evidence.agree.toLocaleString()}`
+        + ` · ชื่อหมวดกว้าง ${matches.counts.by_evidence.category.toLocaleString()}`
         + ` · ไม่มีชื่อให้เทียบ ${matches.counts.by_evidence.no_title.toLocaleString()}`
         + ` · ชื่อต่างกัน ${matches.counts.by_evidence.differ.toLocaleString()}`
         + ` · ชิ้นส่วนของชุด ${matches.counts.piece.toLocaleString()} คู่ · ${matches.message}`;

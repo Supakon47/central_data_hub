@@ -350,8 +350,8 @@ def sync_tabular_sheets(
                 session.flush()
                 run.rows_inserted += 1
             else:
-                for field, value in payload.items():
-                    setattr(record, field, value)
+                for name, value in payload.items():
+                    setattr(record, name, value)
                 record.source_row_number = row_number
                 record.source_row_key = row_key
                 record.source_url = sheet.source_url

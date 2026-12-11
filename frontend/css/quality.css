@@ -160,6 +160,11 @@
   background: var(--badge-empty);
   max-width: none;
 }
+.badge.evidence-category {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  max-width: none;
+}
 .badge.evidence-agree {
   max-width: none;
 }
