@@ -150,6 +150,21 @@ main {
 .view.active {
   display: block;
 }
+/* Only the sign-in screen shows until someone is signed in (js/views/login.js). */
+#login,
+body:not([data-session="in"]) .tabs,
+body:not([data-session="in"]) .view {
+  display: none;
+}
+body[data-session="out"] #login {
+  display: block;
+}
+#login-form[hidden] {
+  display: none;
+}
+#login .panel {
+  margin: 32px auto;
+}
 .section-heading {
   display: flex;
   justify-content: space-between;

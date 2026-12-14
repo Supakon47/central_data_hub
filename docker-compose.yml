@@ -75,7 +75,9 @@ services:
       APP_ENV: development
       IMAGE_STORAGE_DIR: /app/data/trial-images
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
-      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-}
+      # Its own key and cookie: a trial sign-in must not count on, or replace, the main site.
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:+${ADMIN_SESSION_SECRET}-trial}
+      SESSION_COOKIE_NAME: admin_session_trial
       ADMIN_SESSION_TTL_SECONDS: ${ADMIN_SESSION_TTL_SECONDS:-28800}
     depends_on:
       db:

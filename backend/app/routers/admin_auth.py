@@ -13,7 +13,7 @@ from ..admin_security import (
     password_matches,
     verify_password,
 )
-from ..config import ADMIN_PASSWORD_HASH, ADMIN_SESSION_TTL_SECONDS, APP_ENV
+from ..config import ADMIN_PASSWORD_HASH, ADMIN_SESSION_TTL_SECONDS, APP_ENV, SESSION_COOKIE
 from ..dependencies import AdminDep, CurrentUserDep, SessionDep, SignedInDep
 from ..models import AuditLog, User
 from ..schemas import AdminLogin, PasswordChange, PasswordReset, UserCreate, UserUpdate
@@ -30,7 +30,6 @@ from ..services.users import (
 
 router = APIRouter(tags=["admin"])
 
-SESSION_COOKIE = "admin_session"
 # Sessions shorter than this would sign staff out in the middle of a review.
 MIN_SESSION_SECONDS = 900
 LOGIN_FAILED = "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"

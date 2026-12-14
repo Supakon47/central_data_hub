@@ -15,6 +15,7 @@ import { createCatalogController } from "./views/catalog.js";
 import { createDashboardController } from "./views/dashboard.js";
 import { createDetailController } from "./views/detail.js";
 import { createExplorerController } from "./views/explorer.js";
+import { bindLoginEvents, openSession } from "./views/login.js";
 import { createQualityController } from "./views/quality.js";
 
 const BUILD_VERSION = "2026.11.24.2";
@@ -96,6 +97,7 @@ async function initialise() {
     health.environment === "development"
       ? `โหมดทดลองในเครื่อง · build ${BUILD_VERSION}`
       : `ระบบพร้อมใช้งาน · build ${BUILD_VERSION}`;
+  if (!(await openSession())) return;
   if (!window.history.state) window.history.replaceState({ view: "explorer" }, "", window.location.href);
   // Filter choices and the first page of records do not depend on each other.
   await Promise.all([explorer.loadFilterOptions(), loadRecords()]);
@@ -106,7 +108,10 @@ document.querySelectorAll(".tab").forEach((button) => {
   button.addEventListener("click", () => navigate(button.dataset.view));
 });
 $("[data-back]").addEventListener("click", () => navigate("explorer"));
-window.addEventListener("popstate", () => renderRoute());
+window.addEventListener("popstate", () => {
+  if (document.body.dataset.session === "in") renderRoute();
+});
+bindLoginEvents();
 dashboard.bindEvents();
 explorer.bindEvents();
 quality.bindEvents();

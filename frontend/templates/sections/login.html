@@ -1,0 +1,13 @@
+<section id="login" aria-labelledby="login-title">
+  <article class="panel admin-login">
+    <h2 id="login-title">เข้าสู่ระบบ</h2>
+    <p class="muted">ต้องเข้าสู่ระบบก่อนดูข้อมูล ถ้ายังไม่มีบัญชีหรือลืมรหัสผ่าน ติดต่อผู้ดูแลระบบ</p>
+    <p id="login-message" class="admin-message" role="alert"></p>
+    <form id="login-form" class="inline-form">
+      <label>ชื่อผู้ใช้<input id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" /></label>
+      <label>รหัสผ่าน<input id="login-password" type="password" required autocomplete="current-password" /></label>
+      <button type="submit">เข้าสู่ระบบ</button>
+    </form>
+    <p id="login-shared-note" class="muted" hidden>ยังไม่มีบัญชีผู้ดูแลระบบ: เว้นชื่อผู้ใช้ว่างแล้วใช้รหัสผ่านร่วมเดิม จากนั้นสร้างบัญชีผู้ดูแลของตัวเองในส่วน “บัญชีผู้ใช้” รหัสผ่านร่วมจะใช้ไม่ได้ทันทีที่มีบัญชีผู้ดูแลบัญชีแรก</p>
+  </article>
+</section>

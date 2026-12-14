@@ -40,9 +40,12 @@ from alembic import command  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app.admin_security import create_session_token  # noqa: E402
+from app.config import SESSION_COOKIE  # noqa: E402
 from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.db_upgrade import alembic_config  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
 from app.services import cache  # noqa: E402
 from app.services.login_limit import login_limiter  # noqa: E402
 
@@ -71,13 +74,28 @@ def session():
 
 
 @pytest.fixture
-def client():
+def anonymous():
+    """A visitor who has not signed in."""
     with TestClient(app) as test_client:
         yield test_client
 
 
 @pytest.fixture
-def admin_client(client):
-    response = client.post("/api/admin/login", json={"password": ADMIN_PASSWORD})
-    assert response.status_code == 200, response.text
-    return client
+def client():
+    """A signed-in viewer: can read everything, change nothing."""
+    with TestClient(app) as test_client, SessionLocal() as db_session:
+        viewer = User(username="test-viewer", display_name="Viewer", role="viewer",
+                      password_hash="unusable", is_active=True)
+        db_session.add(viewer)
+        db_session.commit()
+        test_client.cookies.set(SESSION_COOKIE, create_session_token(viewer.id))
+        yield test_client
+
+
+@pytest.fixture
+def admin_client():
+    """Signed in with the shared password, which acts as an administrator."""
+    with TestClient(app) as test_client:
+        response = test_client.post("/api/admin/login", json={"password": ADMIN_PASSWORD})
+        assert response.status_code == 200, response.text
+        yield test_client

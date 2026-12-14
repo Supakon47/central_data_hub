@@ -1,5 +1,5 @@
 // Data quality: import issues, the location match report, and the location review queue.
-import { adminFetch, fetchAdminSession, sessionCan } from "../api.js";
+import { adminFetch, fetchAdminSession, request, sessionCan } from "../api.js";
 import { $, compact, escapeHtml, renderMetric, setBusy } from "../core/dom.js";
 
 function renderSelectOptions(items, selectedValue = "") {
@@ -191,7 +191,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   async function fetchJson(url, failureMessage) {
-    const response = await fetch(url);
+    const response = await request(url);
     if (!response.ok) throw new Error(failureMessage);
     return response.json();
   }

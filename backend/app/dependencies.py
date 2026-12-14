@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from .admin_security import SHARED_PASSWORD_USER_ID, admin_access_configured, session_user_id
+from .config import SESSION_COOKIE
 from .database import get_session
 from .models import User
 from .services.users import ROLE_RANK, shared_password_allowed
@@ -28,9 +29,9 @@ class CurrentUser:
         return ROLE_RANK.get(self.role, -1) >= ROLE_RANK[minimum_role]
 
 
-def current_user(session: SessionDep, admin_session: Annotated[str | None, Cookie()] = None) -> CurrentUser | None:
-    """The signed-in user, or None. Accounts are re-read on every request."""
-    user_id = session_user_id(admin_session)
+def user_for_token(session: Session, token: str | None) -> CurrentUser | None:
+    """The account a session cookie belongs to, or None. Accounts are re-read on every request."""
+    user_id = session_user_id(token)
     if user_id is None:
         return None
     if user_id == SHARED_PASSWORD_USER_ID:
@@ -42,6 +43,10 @@ def current_user(session: SessionDep, admin_session: Annotated[str | None, Cooki
     if user is None or not user.is_active:
         return None
     return CurrentUser(user.id, user.username, user.display_name, user.role)
+
+
+def current_user(request: Request, session: SessionDep) -> CurrentUser | None:
+    return user_for_token(session, request.cookies.get(SESSION_COOKIE))
 
 
 CurrentUserDep = Annotated[CurrentUser | None, Depends(current_user)]

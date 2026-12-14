@@ -9,10 +9,13 @@ Usage (with the app running on http://localhost:8000):
 case whose status code or body changed. Only GET requests are sent, so the
 database is never modified. Cases are built from live data (sheet names,
 record IDs), so record and compare must run against the same data.
+Reading needs a signed-in account: the script asks for a username and password.
 """
 
 from __future__ import annotations
 
+import getpass
+import http.cookiejar
 import json
 import sys
 import urllib.error
@@ -21,11 +24,20 @@ import urllib.request
 from pathlib import Path
 
 BASE_URL = "http://localhost:8000"
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def sign_in() -> None:
+    credentials = {"username": input("ชื่อผู้ใช้: ").strip(), "password": getpass.getpass("รหัสผ่าน: ")}
+    opener.open(urllib.request.Request(
+        f"{BASE_URL}/api/admin/login", data=json.dumps(credentials).encode(),
+        headers={"Content-Type": "application/json"},
+    )).close()
 
 
 def fetch(path: str) -> tuple[int, object]:
     try:
-        with urllib.request.urlopen(f"{BASE_URL}{path}", timeout=60) as response:
+        with opener.open(f"{BASE_URL}{path}", timeout=60) as response:
             status, body = response.status, response.read()
             content_type = response.headers.get("Content-Type", "")
     except urllib.error.HTTPError as error:
@@ -132,6 +144,7 @@ def main() -> int:
         print(__doc__)
         return 2
     directory = Path(sys.argv[2])
+    sign_in()
     if sys.argv[1] == "record":
         record(directory)
         return 0

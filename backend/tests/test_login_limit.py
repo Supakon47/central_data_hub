@@ -36,11 +36,11 @@ def test_old_attempts_and_success_do_not_count():
     assert [limiter.begin("malee") for _ in range(MAX_ATTEMPTS)] == [0] * MAX_ATTEMPTS
 
 
-def test_shared_password_login_is_paused(client):
+def test_shared_password_login_is_paused(anonymous):
     for _ in range(MAX_ATTEMPTS):
-        assert client.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
+        assert anonymous.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
     # Even the right password waits, so a guesser learns nothing.
-    response = client.post("/api/admin/login", json={"password": ADMIN_PASSWORD})
+    response = anonymous.post("/api/admin/login", json={"password": ADMIN_PASSWORD})
     assert response.status_code == 429
     assert 0 < int(response.headers["Retry-After"]) <= PAUSE_SECONDS
     assert "นาที" in response.json()["detail"]
@@ -60,8 +60,8 @@ def test_one_account_does_not_pause_another(admin_client):
     assert admin_client.post("/api/admin/login", json={"username": "somchai", "password": PASSWORD}).status_code == 200
 
 
-def test_successful_login_resets_the_count(client):
+def test_successful_login_resets_the_count(anonymous):
     for _ in range(3):
         for _ in range(MAX_ATTEMPTS - 1):
-            client.post("/api/admin/login", json={"password": "wrong"})
-        assert client.post("/api/admin/login", json={"password": ADMIN_PASSWORD}).status_code == 200
+            anonymous.post("/api/admin/login", json={"password": "wrong"})
+        assert anonymous.post("/api/admin/login", json={"password": ADMIN_PASSWORD}).status_code == 200

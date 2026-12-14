@@ -34,3 +34,5 @@ AUTO_SYNC_POLL_SECONDS = max(30, int(os.getenv("AUTO_SYNC_POLL_SECONDS", "60")))
 ADMIN_PASSWORD_HASH = os.getenv("ADMIN_PASSWORD_HASH", "").strip()
 ADMIN_SESSION_SECRET = os.getenv("ADMIN_SESSION_SECRET", "").strip()
 ADMIN_SESSION_TTL_SECONDS = int(os.getenv("ADMIN_SESSION_TTL_SECONDS", "28800"))
+# Browsers share cookies between ports of one host, so the trial site needs its own name.
+SESSION_COOKIE = os.getenv("SESSION_COOKIE_NAME", "admin_session")

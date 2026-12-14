@@ -34,8 +34,8 @@ def rows(workbook, name):
     return [list(row) for row in workbook[name].iter_rows(min_row=2, values_only=True)]
 
 
-def test_the_report_needs_an_administrator(client):
-    assert client.get(URL).status_code == 401
+def test_the_report_needs_an_administrator(anonymous):
+    assert anonymous.get(URL).status_code == 401
 
 
 def test_the_report_lists_what_is_missing(admin_client, session):

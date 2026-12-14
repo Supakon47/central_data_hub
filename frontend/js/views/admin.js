@@ -1,4 +1,4 @@
-// Admin page shell: sign-in, sign-out, and loading the page's panels.
+// Admin page shell: the signed-in account, sign-out, and loading the page's panels.
 import { adminFetch, getJson, sessionCan } from "../api.js";
 import { $, escapeHtml, showMessage } from "../core/dom.js";
 import { addPasswordToggles } from "../core/password-toggle.js";
@@ -22,15 +22,9 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
   async function loadAdmin() {
     const session = await getJson("/api/admin/session");
     currentSession = session;
-    $("#admin-login").hidden = session.authenticated || !session.configured;
     $("#admin-content").hidden = !session.authenticated;
-    $("#admin-shared-login-note").hidden = !session.shared_password_login;
-    if (!session.configured) {
-      showAdminMessage("ผู้ดูแลยังไม่ได้ตั้ง ADMIN_SESSION_SECRET ในไฟล์ .env", true);
-      return;
-    }
     if (!session.authenticated) {
-      showAdminMessage("", false);
+      window.dispatchEvent(new Event("session-ended"));
       return;
     }
     const isAdmin = sessionCan(session, "admin");
@@ -61,22 +55,10 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
 
   function bindEvents() {
     addPasswordToggles($("#admin"));
-    $("#admin-login-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      try {
-        await adminFetch("/api/admin/login", {
-          method: "POST",
-          body: JSON.stringify({ username: $("#admin-username").value.trim() || null, password: $("#admin-password").value }),
-        });
-        $("#admin-password").value = "";
-        await loadAdmin();
-      } catch (error) {
-        showAdminMessage(error.message, true);
-      }
-    });
     $("#admin-logout").addEventListener("click", async () => {
       await adminFetch("/api/admin/logout", { method: "POST", body: "{}" });
-      await loadAdmin();
+      // A fresh page drops everything this user had loaded.
+      window.location.reload();
     });
     $("#admin-new-record").addEventListener("click", () => adminRecords.renderAdminEditor());
     $("#admin-search-form").addEventListener("submit", (event) => {

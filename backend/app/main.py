@@ -4,9 +4,10 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from .access import require_sign_in
 from .automatic_sync import automatic_sync_loop
 from .config import APP_NAME, AUTO_SYNC_POLL_SECONDS, FRONTEND_DIR, IMAGE_STORAGE_DIR
 from .db_upgrade import upgrade_database
@@ -43,14 +44,7 @@ app.mount("/assets", StaticFiles(directory=FRONTEND_DIR), name="assets")
 app.mount("/media", StaticFiles(directory=IMAGE_STORAGE_DIR), name="media")
 
 
-@app.middleware("http")
-async def disable_asset_cache_in_demo(request: Request, call_next):
-    """Ensure a local pilot always receives the current frontend files."""
-    response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/assets/"):
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-    return response
-
+app.middleware("http")(require_sign_in)
 
 for module in (system, records, movements, dashboard, quality, locations, admin_auth, admin_sources, admin_records):
     app.include_router(module.router)

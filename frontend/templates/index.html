@@ -13,10 +13,11 @@
     <link rel="stylesheet" href="/assets/css/detail.css?v=20261124-1" />
     <link rel="stylesheet" href="/assets/css/quality.css?v=20261124-1" />
   </head>
-  <body>
+  <body data-session="checking">
     {% include "partials/header.html" %}
     {% include "partials/navigation.html" %}
     <main>
+      {% include "sections/login.html" %}
       {% include "sections/explorer.html" %}
       {% include "sections/dashboard.html" %}
       {% include "sections/catalog.html" %}

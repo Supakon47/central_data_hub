@@ -98,12 +98,12 @@ def test_pairs_with_different_registrations_are_refused(admin_client, pilot):
     assert response.status_code == 422
 
 
-def test_reviews_need_an_administrator(client, pilot):
-    response = client.post("/api/admin/location-match-reviews", json={
+def test_reviews_need_an_administrator(anonymous, pilot):
+    response = anonymous.post("/api/admin/location-match-reviews", json={
         "object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_a"].id, "decision": "approved",
     })
     assert response.status_code == 401
-    assert client.delete("/api/admin/location-match-reviews/1").status_code == 401
+    assert anonymous.delete("/api/admin/location-match-reviews/1").status_code == 401
 
 
 def test_undoing_an_unknown_review_is_404(admin_client, pilot):
@@ -151,9 +151,9 @@ def test_bulk_review_saves_each_pair_and_reports_refusals(admin_client, pilot, s
     assert actions == ["review_location_match", "review_location_match"]
 
 
-def test_bulk_review_needs_an_administrator(client, pilot):
+def test_bulk_review_needs_an_administrator(anonymous, pilot):
     pair = {"object_record_id": pilot["object_a"].id, "location_record_id": pilot["shelf_a"].id}
-    response = client.post("/api/admin/location-match-reviews/bulk", json={"decision": "approved", "pairs": [pair]})
+    response = anonymous.post("/api/admin/location-match-reviews/bulk", json={"decision": "approved", "pairs": [pair]})
     assert response.status_code == 401
 
 
@@ -211,8 +211,8 @@ def test_every_filtered_pair_can_be_selected_then_approved(admin_client, evidenc
     }
 
 
-def test_selecting_every_filtered_pair_needs_an_administrator(client, evidence):
-    assert client.get("/api/admin/location-match-candidates/pairs").status_code in {401, 403}
+def test_selecting_every_filtered_pair_needs_an_administrator(anonymous, evidence):
+    assert anonymous.get("/api/admin/location-match-candidates/pairs").status_code in {401, 403}
 
 
 @pytest.mark.parametrize(("object_title", "location_title", "evidence"), [

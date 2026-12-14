@@ -122,16 +122,16 @@ def test_deleting_a_record_keeps_its_quality_issue(admin_client, register, sessi
     assert session.get(DataQualityIssue, issue.id).record_id is None
 
 
-def test_admin_routes_need_a_session(client):
-    assert client.get("/api/admin/audit").status_code == 401
-    assert client.post("/api/admin/records", json={}).status_code == 401
-    session = client.get("/api/admin/session").json()
+def test_admin_routes_need_a_session(anonymous):
+    assert anonymous.get("/api/admin/audit").status_code == 401
+    assert anonymous.post("/api/admin/records", json={}).status_code == 401
+    session = anonymous.get("/api/admin/session").json()
     assert (session["configured"], session["authenticated"], session["user"]) == (True, False, None)
     assert session["shared_password_login"] is True  # no administrator account exists yet
 
 
-def test_wrong_password_is_refused(client):
-    assert client.post("/api/admin/login", json={"password": "wrong-password"}).status_code == 401
+def test_wrong_password_is_refused(anonymous):
+    assert anonymous.post("/api/admin/login", json={"password": "wrong-password"}).status_code == 401
 
 
 def test_logout_ends_the_session(admin_client):

@@ -5,14 +5,23 @@ async function errorMessage(response, fallback) {
   return data.detail || fallback;
 }
 
-// GET a public endpoint and return its JSON.
-export async function getJson(url) {
-  return (await fetch(url)).json();
+// fetch(), but tells the page when the server no longer accepts the session (see views/login.js).
+export async function request(url, options) {
+  const response = await fetch(url, options);
+  if (response.status === 401) window.dispatchEvent(new Event("session-ended"));
+  return response;
 }
 
-// Call an endpoint that needs the admin session; throws with the server's message.
+// GET an endpoint and return its JSON.
+export async function getJson(url) {
+  const response = await request(url);
+  if (response.status === 401) throw new Error(await errorMessage(response, "ต้องเข้าสู่ระบบ"));
+  return response.json();
+}
+
+// Call an endpoint with a JSON body; throws with the server's message.
 export async function adminFetch(url, options = {}) {
-  const response = await fetch(url, {
+  const response = await request(url, {
     ...options,
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
@@ -22,7 +31,7 @@ export async function adminFetch(url, options = {}) {
 
 // POST a multipart form (file uploads); throws with the server's message.
 export async function uploadForm(url, formData, failureMessage) {
-  const response = await fetch(url, { method: "POST", body: formData });
+  const response = await request(url, { method: "POST", body: formData });
   if (!response.ok) throw new Error(await errorMessage(response, failureMessage));
   return response.json();
 }
