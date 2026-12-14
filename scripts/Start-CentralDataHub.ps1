@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Starts Central Data Hub after Docker Desktop is ready.
 
@@ -27,6 +27,9 @@ function Write-StartupLog([string]$message) {
 Set-Location $projectRoot
 Write-StartupLog "Starting Central Data Hub."
 
+# Docker writes to stderr while it is still starting. Under "Stop", Windows PowerShell 5.1
+# turns that into a fatal error and the wait loop would end at once; exit codes are checked instead.
+$ErrorActionPreference = "Continue"
 $dockerReady = $false
 for ($attempt = 1; $attempt -le 30; $attempt++) {
     & docker info *> $null

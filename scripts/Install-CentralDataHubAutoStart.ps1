@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Registers a current-user startup task for Central Data Hub.
 
@@ -24,7 +24,8 @@ $powershellPath = Join-Path $PSHOME "powershell.exe"
 $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startScript`""
 $action = New-ScheduledTaskAction -Execute $powershellPath -Argument $arguments
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+    -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 
 $taskArguments = @{
     TaskName = $taskName

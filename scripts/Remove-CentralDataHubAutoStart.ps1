@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Removes only the named Central Data Hub startup task for the current user.
 #>
