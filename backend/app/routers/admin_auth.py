@@ -18,6 +18,7 @@ from ..dependencies import AdminDep, CurrentUserDep, SessionDep, SignedInDep
 from ..models import AuditLog, User
 from ..schemas import AdminLogin, PasswordChange, PasswordReset, UserCreate, UserUpdate
 from ..services.audit import add_audit
+from ..services.login_limit import login_limiter
 from ..services.users import (
     ROLE_LABELS,
     keep_an_administrator,
@@ -74,17 +75,26 @@ def admin_login(credentials: AdminLogin, response: Response, session: SessionDep
     if not admin_access_configured():
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ")
     username = (credentials.username or "").strip().lower()
+    wait_seconds = login_limiter.begin(username)
+    if wait_seconds:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"ใส่รหัสผ่านผิดหลายครั้ง กรุณารอประมาณ {-(-wait_seconds // 60)} นาที แล้วลองใหม่",
+            headers={"Retry-After": str(wait_seconds)},
+        )
     if not username:
         if not shared_password_allowed(session):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="กรุณากรอกชื่อผู้ใช้")
         if not verify_password(credentials.password):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="รหัสผ่านไม่ถูกต้อง")
+        login_limiter.succeeded(username)
         set_session_cookie(response, SHARED_PASSWORD_USER_ID)
         return {"authenticated": True}
 
     user = session.scalar(select(User).where(User.username == username))
     if user is None or not user.is_active or not password_matches(credentials.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=LOGIN_FAILED)
+    login_limiter.succeeded(username)
     user.last_login_at = datetime.now(UTC)
     session.commit()
     set_session_cookie(response, user.id)

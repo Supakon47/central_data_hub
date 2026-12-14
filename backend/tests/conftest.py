@@ -44,6 +44,7 @@ from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.db_upgrade import alembic_config  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import cache  # noqa: E402
+from app.services.login_limit import login_limiter  # noqa: E402
 
 assert engine.url.get_backend_name() == "sqlite", "tests must never run against the real database"
 
@@ -59,6 +60,7 @@ def empty_database():
     Base.metadata.create_all(bind=engine)
     command.stamp(alembic_config(), "head")
     cache._RESULT_CACHE.clear()
+    login_limiter.clear()
     yield
 
 

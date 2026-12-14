@@ -5,14 +5,15 @@ services:
     environment:
       POSTGRES_DB: central_data_hub
       POSTGRES_USER: central_data_hub
-      POSTGRES_PASSWORD: change-this-before-use
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U central_data_hub -d central_data_hub"]
       interval: 5s
       timeout: 5s
       retries: 10
     ports:
-      - "5433:5432"
+      # This computer only: staff use the web page, never the database directly.
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -21,7 +22,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://central_data_hub:change-this-before-use@db:5432/central_data_hub
+      DATABASE_URL: postgresql+psycopg://central_data_hub:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/central_data_hub
       APP_ENV: development
       GOOGLE_SHEETS_ENABLED: ${GOOGLE_SHEETS_ENABLED:-false}
       GOOGLE_SHEETS_AUTO_SYNC_ENABLED: ${GOOGLE_SHEETS_AUTO_SYNC_ENABLED:-false}
@@ -49,7 +50,7 @@ services:
       PGHOST: db
       PGDATABASE: central_data_hub
       PGUSER: central_data_hub
-      PGPASSWORD: change-this-before-use
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       TZ: ${TZ:-Asia/Bangkok}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
@@ -70,7 +71,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://central_data_hub:change-this-before-use@db:5432/central_data_hub_trial
+      DATABASE_URL: postgresql+psycopg://central_data_hub:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/central_data_hub_trial
       APP_ENV: development
       IMAGE_STORAGE_DIR: /app/data/trial-images
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
@@ -80,7 +81,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - ./data:/app/data
       # Source workbooks, read-only. Override the folder with RAWDATA_DIR in .env.
