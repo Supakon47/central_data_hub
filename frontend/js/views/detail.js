@@ -89,8 +89,8 @@ function renderImagePane(record) {
   </section>`;
 }
 
-function statusBox(label, value, completedValue) {
-  const tone = !value ? "empty" : value === completedValue ? "complete" : "pending";
+function statusBox(label, value, completedValues) {
+  const tone = !value ? "empty" : [].concat(completedValues).includes(value.trim()) ? "complete" : "pending";
   return `<article class="detail-status ${tone}">
     <span>${label}</span><strong>${compact(value, "ไม่ได้บันทึก")}</strong>
   </article>`;
@@ -117,7 +117,7 @@ function renderSourceDetails(rawRows) {
   </details>`;
 }
 
-export function createDetailController({ bindRecordLinks, pushRoute, setView }) {
+export function createDetailController({ bindRecordLinks, editRecord, pushRoute, setView }) {
   async function loadMovements(recordId, canRecord) {
     const target = $("#detail-movements");
     try {
@@ -158,9 +158,10 @@ export function createDetailController({ bindRecordLinks, pushRoute, setView }) 
             ${statusBox("การตรวจสอบข้อมูล", record.status_data_check, "ตรวจสอบแล้ว")}
             ${statusBox("การถ่ายภาพ", record.status_photographed, "ถ่ายภาพแล้ว")}
             ${statusBox("การลงระบบ Antique", record.status_antique, "ลงระบบแล้ว")}
-            ${statusBox("การส่งขึ้นห้องคลัง", record.status_storage, "ส่งขึ้นห้องคลังแล้ว")}
+            ${statusBox("การส่งขึ้นห้องคลัง", record.status_storage, ["ส่งขึ้นห้องคลังแล้ว", "ส่งขึ้นห้องคลัง"])}
           </div>
           <p class="detail-source">${escapeHtml(`${record.source_name || ""} / ${record.source_sheet || ""} / แถว ${record.source_row_number || "-"}`)}</p>
+          ${sessionCan(adminSession, "admin") ? `<button class="secondary small detail-edit" type="button" data-detail-edit="${record.id}">แก้ไขระเบียนนี้</button>` : ""}
           ${renderRecordNavigation(record.id)}
         </section>
       </div>
@@ -180,6 +181,7 @@ export function createDetailController({ bindRecordLinks, pushRoute, setView }) 
       </div>
     </article>`;
     bindRecordLinks("#detail-content [data-record-id]");
+    $("#detail-content [data-detail-edit]")?.addEventListener("click", () => editRecord(record.id));
     loadMovements(recordId, sessionCan(adminSession, "reviewer"));
     document.querySelectorAll("#detail-content [data-detail-record-id]").forEach((button) => {
       button.addEventListener("click", () => {

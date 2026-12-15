@@ -34,7 +34,15 @@ export function createUsersController({ loadAudit, currentUsername }) {
     $("#admin-users-body").innerHTML = data.items.map((user) => renderUser(user, currentUsername())).join("")
       || `<tr><td colspan="6" class="muted">ยังไม่มีบัญชีผู้ใช้</td></tr>`;
     document.querySelectorAll("#admin-users-body [data-user-role]").forEach((select) => {
-      select.addEventListener("change", () => update(select.dataset.userRole, { role: select.value }));
+      // A role decides what the person may change, so ask first and put the old one back on "no".
+      select.addEventListener("change", () => {
+        const before = [...select.options].find((option) => option.defaultSelected);
+        const username = select.closest("tr").querySelector("strong").textContent;
+        const after = select.selectedOptions[0].textContent;
+        const question = `เปลี่ยนบทบาทของ ${username} จาก “${before?.textContent || "-"}” เป็น “${after}” ใช่หรือไม่?`;
+        if (window.confirm(question)) update(select.dataset.userRole, { role: select.value });
+        else if (before) select.value = before.value;
+      });
     });
     document.querySelectorAll("#admin-users-body [data-user-active]").forEach((button) => {
       button.addEventListener("click", () => {

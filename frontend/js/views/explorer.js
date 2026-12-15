@@ -2,6 +2,7 @@
 import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
 import { $, badge, compact, escapeHtml, showMessage } from "../core/dom.js";
 import { state } from "../core/state.js";
+import { explorerParamsFromLocation, rememberExplorerAddress } from "../router.js";
 import { bindMovementForm, formatDate, movementOptions, renderMovementForm } from "./movements.js";
 
 // Records picked for one bulk move; kept across pages and filter changes until cleared.
@@ -126,6 +127,33 @@ function bindCardImageSteps() {
   });
 }
 
+// The search form's fields, in the order they go into the address and the request.
+const FILTER_FIELDS = [
+  "q",
+  "source_sheet",
+  "registration_year",
+  "object_group",
+  "material_group",
+  "period_group",
+  "status_data_check",
+  "status_photographed",
+  "status_antique",
+  "status_storage",
+  "room_id",
+  "placement",
+  "movement",
+  "position",
+  "has_description",
+  "has_image",
+  "sort_by",
+];
+const DEFAULT_SORT = "images";
+
+// A field's value; a choice from the address waits in data-wanted until its list has loaded.
+function fieldValue(field) {
+  return (field.value || field.dataset.wanted || "").trim();
+}
+
 export function createExplorerController({ navigate }) {
   function bindRecordLinks(selector = "[data-record-id]") {
     document.querySelectorAll(selector).forEach((button) => {
@@ -143,31 +171,47 @@ export function createExplorerController({ navigate }) {
 
   function filters() {
     const params = new URLSearchParams({ page: state.page, page_size: state.pageSize });
-    [
-      "q",
-      "source_sheet",
-      "registration_year",
-      "object_group",
-      "material_group",
-      "period_group",
-      "status_data_check",
-      "status_photographed",
-      "status_antique",
-      "status_storage",
-      "room_id",
-      "placement",
-      "movement",
-      "position",
-      "has_description",
-      "has_image",
-      "sort_by",
-    ].forEach((name) => {
-      const value = document.querySelector(`[name="${name}"]`).value.trim();
+    FILTER_FIELDS.forEach((name) => {
+      const value = fieldValue(document.querySelector(`[name="${name}"]`));
       if (value) params.set(name, value);
     });
     if (state.explorerSourceId) params.set("source_id", state.explorerSourceId);
     if (state.explorerAttention) params.set("attention", state.explorerAttention);
     return params;
+  }
+
+  // What goes in the address: the filters in use and the page, without the defaults.
+  function addressParams() {
+    const params = filters();
+    params.delete("page_size");
+    if (params.get("page") === "1") params.delete("page");
+    if (params.get("sort_by") === DEFAULT_SORT) params.delete("sort_by");
+    return params;
+  }
+
+  // Put the search from the address (a reload or a shared link) back into the form.
+  function restoreFromAddress() {
+    const params = explorerParamsFromLocation();
+    FILTER_FIELDS.forEach((name) => {
+      const field = document.querySelector(`[name="${name}"]`);
+      const value = params.get(name);
+      if (!value) return;
+      field.value = value;
+      // A list not loaded yet cannot take the value; keep it until setOptions fills the list.
+      if (field.value !== value) field.dataset.wanted = value;
+    });
+    state.explorerSourceId = params.get("source_id") || "";
+    state.explorerAttention = params.get("attention") || "";
+    state.explorerContextLabel = state.explorerSourceId || state.explorerAttention ? "ตัวกรองจากหน้าภาพรวม" : "";
+    const page = Number(params.get("page"));
+    state.page = Number.isInteger(page) && page > 0 ? page : 1;
+    // Show the extra filters when the address uses one of them, so nothing narrows the list unseen.
+    const hiddenInUse = [...document.querySelectorAll("#more-filters [name]")].some((field) => params.get(field.name));
+    if (hiddenInUse) $("#more-filters").hidden = false;
+  }
+
+  function forgetWantedValues() {
+    document.querySelectorAll("#search-form [data-wanted]").forEach((field) => delete field.dataset.wanted);
   }
 
   // Mark the filters in use, and count the ones tucked away so they never narrow the list unseen.
@@ -189,6 +233,11 @@ export function createExplorerController({ navigate }) {
     select.innerHTML = `${placeholder}${items
       .map((item) => `<option value="${escapeHtml(item[valueKey])}">${escapeHtml(item.label)} (${item.count.toLocaleString()})</option>`)
       .join("")}`;
+    if (select.dataset.wanted) {
+      select.value = select.dataset.wanted;
+      delete select.dataset.wanted;
+      showFiltersInUse();
+    }
   }
 
   async function loadFilterOptions() {
@@ -331,6 +380,7 @@ export function createExplorerController({ navigate }) {
 
   async function loadRecords() {
     showFiltersInUse();
+    rememberExplorerAddress(addressParams());
     showLoading();
     latestLoad += 1;
     const thisLoad = latestLoad;
@@ -364,7 +414,8 @@ export function createExplorerController({ navigate }) {
     $("#page-label").textContent = `หน้า ${state.page} จาก ${Math.max(1, Math.ceil(data.total / state.pageSize))}`;
     $("#previous-page").disabled = state.page === 1;
     $("#next-page").disabled = state.page * state.pageSize >= data.total;
-    bindRecordLinks();
+    // Only the table's links: a card opens its record itself (below), and binding both opened it twice.
+    bindRecordLinks("#records-body [data-record-id]");
     bindSelectBoxes();
     bindCardImageSteps();
     document.querySelectorAll(".record-card").forEach((card) => {
@@ -385,6 +436,7 @@ export function createExplorerController({ navigate }) {
     });
     $("#reset-filters").addEventListener("click", () => {
       $("#search-form").reset();
+      forgetWantedValues();
       clearDashboardContext();
       state.page = 1;
       loadRecords();
@@ -395,6 +447,7 @@ export function createExplorerController({ navigate }) {
     });
     document.querySelectorAll("#search-form select, #sort-filter").forEach((select) => {
       select.addEventListener("change", () => {
+        delete select.dataset.wanted;
         clearDashboardContext();
         state.page = 1;
         loadRecords();
@@ -451,5 +504,5 @@ export function createExplorerController({ navigate }) {
     });
   }
 
-  return { bindEvents, bindRecordLinks, clearDashboardContext, loadFilterOptions, loadRecords };
+  return { bindEvents, bindRecordLinks, clearDashboardContext, loadFilterOptions, loadRecords, restoreFromAddress };
 }

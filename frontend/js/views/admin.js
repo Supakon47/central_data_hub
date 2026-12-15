@@ -9,6 +9,8 @@ export function showAdminMessage(text, isError) {
 }
 
 export function createAdminPageController({ adminRecords, googleSources, imageIntake, loadAudit, users }) {
+  // A record to open in the editor once the page has loaded (from "แก้ไขระเบียนนี้" on a detail page).
+  let pendingEdit = null;
   async function loadSheetOptions() {
     const select = $("#admin-sheet-filter");
     const selected = select.value;
@@ -42,7 +44,13 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
       false,
     );
     if (!isAdmin) return;
-    adminRecords.renderAdminEditor();
+    if (pendingEdit) {
+      const recordId = pendingEdit;
+      pendingEdit = null;
+      await adminRecords.editFromDetail(recordId).catch((error) => showAdminMessage(error.message, true));
+    } else {
+      adminRecords.renderAdminEditor();
+    }
     await loadSheetOptions();
     await Promise.all([
       adminRecords.loadAdminRecords(),
@@ -60,7 +68,7 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
       // A fresh page drops everything this user had loaded.
       window.location.reload();
     });
-    $("#admin-new-record").addEventListener("click", () => adminRecords.renderAdminEditor());
+    $("#admin-new-record").addEventListener("click", () => adminRecords.renderAdminEditor(null, { create: true }));
     $("#admin-search-form").addEventListener("submit", (event) => {
       event.preventDefault();
       $("#admin-records-panel").open = true;
@@ -72,5 +80,10 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
     users.bindEvents();
   }
 
-  return { bindEvents, loadAdmin, currentUsername: () => currentSession.user?.username };
+  return {
+    bindEvents,
+    loadAdmin,
+    currentUsername: () => currentSession.user?.username,
+    editRecordNext: (recordId) => { pendingEdit = recordId; },
+  };
 }

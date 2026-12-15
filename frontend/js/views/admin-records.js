@@ -22,7 +22,8 @@ const RECORD_FIELDS = [
   ["material", "ชนิด", "text"],
   ["period", "อายุสมัย", "textarea"],
   ["provenance", "ประวัติที่มา", "textarea"],
-  ["image_url", "ลิงก์รูปภาพ", "url"],
+  // Plain text, not type="url": pictures stored by the system have a path ("/media/…"), which a url field refuses.
+  ["image_url", "ลิงก์รูปภาพ", "text"],
   ["status_data_check", "การตรวจสอบข้อมูล", "select", STATUS_OPTIONS.data_check],
   ["status_photographed", "การถ่ายภาพแล้ว", "select", STATUS_OPTIONS.photographed],
   ["status_antique", "การลงระบบ Antique", "select", STATUS_OPTIONS.antique],
@@ -33,8 +34,11 @@ export function createAdminRecordsController({
   loadAudit,
   loadDashboard,
   loadRecords,
+  openRecord,
   showMessage,
 }) {
+  // The record being edited came from its detail page: saving or cancelling goes back there.
+  let returnToRecord = null;
   function fieldEditor(name, label, type, value, options = [], required = false) {
     const requiredMarker = required
       ? ` <span class="required" aria-hidden="true">*</span>`
@@ -86,9 +90,7 @@ export function createAdminRecordsController({
     }).join("");
     const recordId = record ? record.id : "";
     const submitLabel = record ? "บันทึกการแก้ไข" : "สร้างระเบียน";
-    const cancelButton = record
-      ? `<button id="admin-cancel-edit" class="secondary" type="button">ยกเลิก</button>`
-      : "";
+    const cancelButton = `<button id="admin-cancel-edit" class="secondary" type="button">ยกเลิก</button>`;
     return `<form id="admin-record-form" class="admin-form">
       <input name="record_id" type="hidden" value="${recordId}">
       <div class="form-grid">${fields}</div>
@@ -98,7 +100,16 @@ export function createAdminRecordsController({
     </form>`;
   }
 
-  function renderAdminEditor(record = null) {
+  // With no record and no `create`, the editor waits for a choice instead of showing an empty form.
+  function renderAdminEditor(record = null, { create = false, fromDetail = false } = {}) {
+    returnToRecord = record && fromDetail ? record.id : null;
+    if (!record && !create) {
+      $("#admin-editor").innerHTML = `<h3>แก้ไขหรือเพิ่มระเบียน</h3>
+        <p class="muted">ค้นหาระเบียนในส่วน “ระเบียนในสำเนากลาง” แล้วกด <strong>แก้ไข</strong>
+        หรือเปิดระเบียนจากหน้าค้นหาแล้วกด <strong>แก้ไขระเบียนนี้</strong>
+        ถ้าต้องการระเบียนใหม่ กด <strong>+ เพิ่มระเบียนใหม่</strong></p>`;
+      return;
+    }
     const heading = record
       ? `แก้ไขระเบียน ${escapeHtml(record.registration_no || `#${record.id}`)}`
       : "เพิ่มระเบียนใหม่";
@@ -114,7 +125,11 @@ export function createAdminRecordsController({
       ${renderRecordForm(record)}
       ${renderImageUpload(record)}`;
     $("#admin-record-form").addEventListener("submit", saveAdminRecord);
-    $("#admin-cancel-edit")?.addEventListener("click", () => renderAdminEditor());
+    $("#admin-cancel-edit")?.addEventListener("click", () => {
+      const back = returnToRecord;
+      renderAdminEditor();
+      if (back) openRecord(back);
+    });
     $("#admin-image-upload")?.addEventListener("click", () => uploadAdminImage(record.id));
   }
 
@@ -162,8 +177,10 @@ export function createAdminRecordsController({
         { method: recordId ? "PATCH" : "POST", body: JSON.stringify(payload) },
       );
       showMessage(recordId ? "บันทึกการแก้ไขแล้ว" : "เพิ่มระเบียนใหม่แล้ว");
+      const back = returnToRecord;
       renderAdminEditor();
       await Promise.all([loadAdminRecords(), loadAudit(), loadRecords()]);
+      if (back) openRecord(back);
     } catch (error) {
       showMessage(error.message, true);
     }
@@ -203,5 +220,12 @@ export function createAdminRecordsController({
     }
   }
 
-  return { loadAdminRecords, renderAdminEditor };
+  // Open the editor on one record, from its detail page.
+  async function editFromDetail(recordId) {
+    const record = await getJson(`/api/records/${recordId}`);
+    renderAdminEditor(record, { fromDetail: true });
+    $("#admin-editor").scrollIntoView({ block: "start" });
+  }
+
+  return { editFromDetail, loadAdminRecords, renderAdminEditor };
 }

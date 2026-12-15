@@ -3,7 +3,7 @@ import { getJson } from "./api.js";
 import { $ } from "./core/dom.js";
 import { state } from "./core/state.js";
 import { initialiseTheme } from "./core/theme.js";
-import { pushRoute, routeFromLocation } from "./router.js";
+import { canGoBack, pushRoute, routeFromLocation } from "./router.js";
 import { createAdminPageController, showAdminMessage } from "./views/admin.js";
 import { loadAuditLog as loadAudit } from "./views/admin-audit.js";
 import { createImageBridgeController } from "./views/admin-image-bridge.js";
@@ -33,7 +33,15 @@ const bindRecordLinks = (selector) => explorer.bindRecordLinks(selector);
 
 const explorer = createExplorerController({ navigate });
 const dashboard = createDashboardController({ navigate, bindRecordLinks, loadRecords });
-const detail = createDetailController({ bindRecordLinks, pushRoute, setView });
+const detail = createDetailController({
+  bindRecordLinks,
+  editRecord: (recordId) => {
+    adminPage.editRecordNext(recordId);
+    return navigate("admin");
+  },
+  pushRoute,
+  setView,
+});
 const quality = createQualityController({ bindRecordLinks, loadAudit, loadCatalog });
 const imageBridge = createImageBridgeController({
   loadAudit,
@@ -57,6 +65,8 @@ const adminRecords = createAdminRecordsController({
   loadAudit,
   loadDashboard,
   loadRecords,
+  // Back to the record the edit started from: the browser's Back if it leads there, else open it.
+  openRecord: (recordId) => (canGoBack() ? window.history.back() : navigate("detail", recordId)),
   showMessage: showAdminMessage,
 });
 const imageIntake = createImageIntakeController({ loadAudit, loadDashboard, loadRecords });
@@ -100,7 +110,8 @@ async function initialise() {
   freshness.classList.toggle("trial-site", Boolean(health.trial));
   freshness.title = `เวอร์ชัน ${BUILD_VERSION}`;
   if (!(await openSession())) return;
-  if (!window.history.state) window.history.replaceState({ view: "explorer" }, "", window.location.href);
+  if (!window.history.state) window.history.replaceState({ view: "explorer", depth: 0 }, "", window.location.href);
+  explorer.restoreFromAddress();
   // None of these depend on each other; the asked-for page opens without waiting for the records.
   await Promise.all([
     renderRoute(),
@@ -113,7 +124,11 @@ async function initialise() {
 document.querySelectorAll(".tab").forEach((button) => {
   button.addEventListener("click", () => navigate(button.dataset.view));
 });
-$("[data-back]").addEventListener("click", () => navigate("explorer"));
+// Like the browser's Back: return to the list as it was, rather than add another page to go back through.
+$("[data-back]").addEventListener("click", () => {
+  if (canGoBack()) window.history.back();
+  else navigate("explorer");
+});
 document.querySelectorAll("[data-open-view]").forEach((button) => {
   button.addEventListener("click", () => navigate(button.dataset.openView));
 });
