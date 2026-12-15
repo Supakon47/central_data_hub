@@ -99,9 +99,8 @@ async function initialise() {
       : `ระบบพร้อมใช้งาน · build ${BUILD_VERSION}`;
   if (!(await openSession())) return;
   if (!window.history.state) window.history.replaceState({ view: "explorer" }, "", window.location.href);
-  // Filter choices and the first page of records do not depend on each other.
-  await Promise.all([explorer.loadFilterOptions(), loadRecords()]);
-  await renderRoute();
+  // None of these depend on each other; the asked-for page opens without waiting for the records.
+  await Promise.all([renderRoute(), explorer.loadFilterOptions(), loadRecords()]);
 }
 
 document.querySelectorAll(".tab").forEach((button) => {

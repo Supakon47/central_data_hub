@@ -155,6 +155,18 @@ export function createExplorerController({ navigate }) {
     return params;
   }
 
+  // Mark the filters in use, and count the ones tucked away so they never narrow the list unseen.
+  function showFiltersInUse() {
+    document.querySelectorAll(".explorer-filters select, .explorer-filters input").forEach((field) => {
+      field.classList.toggle("in-use", field.value.trim() !== "");
+    });
+    const hiddenCount = document.querySelectorAll("#more-filters .in-use").length;
+    const open = !$("#more-filters").hidden;
+    $("#more-filters-toggle").textContent =
+      `${open ? "ซ่อนตัวกรองเพิ่มเติม" : "ตัวกรองเพิ่มเติม"}${hiddenCount ? ` (ใช้อยู่ ${hiddenCount})` : ""}`;
+    $("#more-filters-toggle").setAttribute("aria-expanded", String(open));
+  }
+
   // Fill a filter <select>, keeping its first "all" option. `valueKey` picks the option value.
   function setOptions(target, items, valueKey = "label") {
     const select = $(target);
@@ -274,8 +286,51 @@ export function createExplorerController({ navigate }) {
     });
   }
 
+  // Fill both the card list and the table with one message instead of records.
+  function showListMessage(html) {
+    $("#records-cards").innerHTML = `<div class="list-message">${html}</div>`;
+    $("#records-body").innerHTML = `<tr><td colspan="8" class="list-message">${html}</td></tr>`;
+  }
+
+  // Records already on screen stay (dimmed) while the next ones load; an empty list says it is loading.
+  function showLoading() {
+    $("#explorer").setAttribute("aria-busy", "true");
+    $("#result-summary").textContent = "กำลังโหลด…";
+    $("#previous-page").disabled = true;
+    $("#next-page").disabled = true;
+    if (!document.querySelector("#records-cards .record-card")) {
+      showListMessage(`<span class="loading-ring" aria-hidden="true"></span>กำลังโหลดรายการ… ครั้งแรกหลังเปิดระบบอาจใช้เวลาหลายวินาที`);
+    }
+  }
+
+  function showLoadFailure() {
+    $("#explorer").removeAttribute("aria-busy");
+    $("#result-summary").textContent = "โหลดรายการไม่สำเร็จ";
+    showListMessage(`โหลดรายการไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่ <button class="small" type="button" data-retry-records>ลองใหม่</button>`);
+    document.querySelectorAll("[data-retry-records]").forEach((button) => {
+      button.addEventListener("click", loadRecords);
+    });
+  }
+
+  let latestLoad = 0;
+
   async function loadRecords() {
-    const [data, session] = await Promise.all([getJson(`/api/records?${filters()}`), fetchAdminSession()]);
+    showFiltersInUse();
+    showLoading();
+    latestLoad += 1;
+    const thisLoad = latestLoad;
+    let data;
+    let session;
+    try {
+      [data, session] = await Promise.all([getJson(`/api/records?${filters()}`), fetchAdminSession()]);
+      if (!Array.isArray(data.items)) throw new Error("unexpected answer");
+    } catch {
+      if (thisLoad === latestLoad) showLoadFailure();
+      return;
+    }
+    // A slower, older search must not replace the results of a newer one.
+    if (thisLoad !== latestLoad) return;
+    $("#explorer").removeAttribute("aria-busy");
     const canMove = sessionCan(session, "reviewer");
     $("#bulk-move-toggle").hidden = !canMove;
     if (!canMove && selection.active) {
@@ -319,7 +374,11 @@ export function createExplorerController({ navigate }) {
       state.page = 1;
       loadRecords();
     });
-    document.querySelectorAll("#search-form select").forEach((select) => {
+    $("#more-filters-toggle").addEventListener("click", () => {
+      $("#more-filters").hidden = !$("#more-filters").hidden;
+      showFiltersInUse();
+    });
+    document.querySelectorAll("#search-form select, #sort-filter").forEach((select) => {
       select.addEventListener("change", () => {
         clearDashboardContext();
         state.page = 1;

@@ -1,34 +1,97 @@
 /* Data Explorer: search filters, record cards and the record table. */
-.explorer-filter-bar#search-form {
+.explorer-filter-bar {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* The search box is the main control of the page: full width, larger, strong border. */
+.explorer-search {
+  display: flex;
+  align-items: center;
+  background: var(--field);
+  border: 2px solid var(--brand);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.explorer-search:focus-within {
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+.explorer-search svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 14px;
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.explorer-search input {
+  flex: 1;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  outline: none;
+}
+.explorer-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.explorer-search button {
+  align-self: stretch;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.explorer-search button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -5px;
+}
+.explorer-filters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.explorer-filters[hidden] {
+  display: none;
+}
+#more-filters {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.explorer-filters input,
+.explorer-filters select {
+  width: 100%;
+  min-height: 38px;
+}
+/* A filter that is narrowing the results stands out from the ones left at "all". */
+.explorer-filters .in-use {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--badge-ink);
+  font-weight: 700;
+}
+.explorer-filter-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+}
+.explorer-sort {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px;
-}
-#search-form > label {
-  display: block;
-  flex: 1 1 132px;
-  min-width: 0;
-}
-#search-form > label.explorer-search {
-  flex: 2 1 300px;
-  min-width: min(100%, 270px);
-}
-#search-form > label input,
-#search-form > label select {
-  width: 100%;
-  min-height: 36px;
-  padding: 7px 9px;
-  font-size: 14px;
-}
-#search-form > button {
-  min-height: 36px;
-  padding: 7px 11px;
   white-space: nowrap;
 }
 .explorer-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -50,6 +113,41 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
   gap: 12px;
+}
+/* Dim the old results while new ones load; the delay keeps quick searches from flickering. */
+#explorer[aria-busy="true"] .record-card,
+#explorer[aria-busy="true"] #records-body tr {
+  opacity: .45;
+  transition: opacity .15s ease .3s;
+}
+#explorer[aria-busy="true"] #records-body tr:has(.list-message) {
+  opacity: 1;
+}
+.list-message {
+  grid-column: 1 / -1;
+  padding: 48px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.list-message button {
+  margin-left: 8px;
+}
+.loading-ring {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  border: 3px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  vertical-align: -4px;
+  animation: loading-ring 1s linear infinite;
+}
+@keyframes loading-ring {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-ring { animation: none; }
 }
 .records-cards[hidden] {
   display: none;
@@ -221,8 +319,8 @@ html[data-theme="dark"] .record-tags span {
   font-weight: 700;
 }
 /* Bulk move: pick records, then record one move for all of them. */
-.explorer-toolbar #bulk-move-toggle {
-  margin-left: auto;
+.explorer-toolbar #result-summary {
+  margin-right: auto;
 }
 .bulk-move-bar {
   position: sticky;
@@ -336,4 +434,26 @@ td .record-select {
   padding: 0 5px;
   font-size: 11px;
   line-height: 16px;
+}
+@media (max-width: 800px) {
+  .explorer-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .explorer-filter-bar {
+    padding: 12px;
+  }
+  .explorer-search svg {
+    margin-left: 10px;
+  }
+  .explorer-search button {
+    padding: 0 16px;
+  }
+  .explorer-toolbar #result-summary {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .explorer-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

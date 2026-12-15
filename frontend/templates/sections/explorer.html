@@ -5,30 +5,40 @@
       <p>ค้นหาและกรองข้อมูลจากสำเนากลาง โดยทุกแถวย้อนกลับไปยังแหล่งข้อมูลได้</p>
     </div>
   </div>
-  <form id="search-form" class="filters explorer-filter-bar">
-    <label class="explorer-search"><span class="sr-only">คำค้น</span><input id="query" name="q" type="search" placeholder="ค้นหา: เลขทะเบียน เลขเดิม รายการ ประวัติ ชนิด อายุสมัย…" /></label>
-    <label><span class="sr-only">ชีตต้นทาง</span><select id="sheet-filter" name="source_sheet"><option value="">ทุกบัญชี (แผ่นงาน)</option></select></label>
-    <label><span class="sr-only">ปีทะเบียน</span><select id="year-filter" name="registration_year"><option value="">ทุกปีทะเบียน</option></select></label>
-    <label><span class="sr-only">กลุ่มวัตถุ</span><select id="object-filter" name="object_group"><option value="">ทุกกลุ่มวัตถุ</option></select></label>
-    <label><span class="sr-only">กลุ่มอายุสมัย</span><select id="period-filter" name="period_group"><option value="">ทุกสมัย</option></select></label>
-    <label><span class="sr-only">กลุ่มชนิด</span><select id="material-filter" name="material_group"><option value="">ทุกชนิด</option></select></label>
-    <label><span class="sr-only">รายละเอียดรายการ</span><select id="description-filter" name="has_description"><option value="">รายละเอียด: ทั้งหมด</option><option value="true">มีรายละเอียด</option><option value="false">มีเฉพาะเลขทะเบียน/สถานะ</option></select></label>
-    <label><span class="sr-only">รูปภาพ</span><select id="image-filter" name="has_image"><option value="">ภาพ: ทั้งหมด</option><option value="true">มีภาพ</option><option value="false">ไม่มีภาพ</option></select></label>
-    <label><span class="sr-only">การตรวจสอบข้อมูล</span><select id="check-filter" name="status_data_check"><option value="">ตรวจสอบข้อมูล: ทั้งหมด</option></select></label>
-    <label><span class="sr-only">การถ่ายภาพ</span><select id="photo-filter" name="status_photographed"><option value="">ถ่ายภาพ: ทั้งหมด</option></select></label>
-    <label><span class="sr-only">ระบบ Antique</span><select id="antique-filter" name="status_antique"><option value="">ระบบ Antique: ทั้งหมด</option></select></label>
-    <label><span class="sr-only">ห้องที่เก็บ</span><select id="room-filter" name="room_id"><option value="">ที่เก็บ: ทุกห้อง</option></select></label>
-    <label><span class="sr-only">สถานะที่เก็บ</span><select id="placement-filter" name="placement"><option value="">สถานะที่เก็บ: ทั้งหมด</option></select></label>
-    <label><span class="sr-only">ตำแหน่ง (รหัสชั้นหรือตู้)</span><input id="position-filter" name="position" type="search" maxlength="255" placeholder="ตำแหน่ง เช่น C1-1" title="รหัสชั้นหรือตู้ ใส่ C1-1 จะได้ C1-1/7.2 ด้วย แต่ไม่รวม C1-10" /></label>
-    <label><span class="sr-only">การเคลื่อนย้าย</span><select id="movement-filter" name="movement"><option value="">การย้าย: ทั้งหมด</option></select></label>
-    <label><span class="sr-only">การส่งขึ้นห้องคลัง</span><select id="storage-filter" name="status_storage"><option value="">ส่งขึ้นห้องคลัง: ทั้งหมด</option></select></label>
-    <label><span class="sr-only">การเรียงลำดับ</span><select id="sort-filter" name="sort_by"><option value="registration">เรียงตามเลขทะเบียน</option><option value="source">เรียงตามลำดับในไฟล์</option></select></label>
-    <button type="submit">ค้นหา</button>
-    <button id="reset-filters" class="secondary" type="button">ล้างตัวกรอง</button>
+  <form id="search-form" class="explorer-filter-bar">
+    <div class="explorer-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+      <input id="query" name="q" type="search" aria-label="คำค้น" placeholder="ค้นหาเลขทะเบียน ชื่อรายการ ประวัติ…" />
+      <button type="submit">ค้นหา</button>
+    </div>
+    <div class="explorer-filters">
+      <label><span>กลุ่มวัตถุ</span><select id="object-filter" name="object_group"><option value="">ทุกกลุ่ม</option></select></label>
+      <label><span>อายุสมัย</span><select id="period-filter" name="period_group"><option value="">ทุกสมัย</option></select></label>
+      <label><span>ชนิด</span><select id="material-filter" name="material_group"><option value="">ทุกชนิด</option></select></label>
+      <label><span>ห้องที่เก็บ</span><select id="room-filter" name="room_id"><option value="">ทุกห้อง</option></select></label>
+      <label><span>ตำแหน่ง (ชั้นหรือตู้)</span><input id="position-filter" name="position" type="search" maxlength="255" placeholder="เช่น C1-1" title="รหัสชั้นหรือตู้ ใส่ C1-1 จะได้ C1-1/7.2 ด้วย แต่ไม่รวม C1-10" /></label>
+      <label><span>ภาพ</span><select id="image-filter" name="has_image"><option value="">ทั้งหมด</option><option value="true">มีภาพ</option><option value="false">ไม่มีภาพ</option></select></label>
+    </div>
+    <div id="more-filters" class="explorer-filters" hidden>
+      <label><span>บัญชี (แผ่นงาน)</span><select id="sheet-filter" name="source_sheet"><option value="">ทุกบัญชี</option></select></label>
+      <label><span>ปีทะเบียน</span><select id="year-filter" name="registration_year"><option value="">ทุกปี</option></select></label>
+      <label><span>สถานะที่เก็บ</span><select id="placement-filter" name="placement"><option value="">ทั้งหมด</option></select></label>
+      <label><span>การย้าย</span><select id="movement-filter" name="movement"><option value="">ทั้งหมด</option></select></label>
+      <label><span>รายละเอียด</span><select id="description-filter" name="has_description"><option value="">ทั้งหมด</option><option value="true">มีรายละเอียด</option><option value="false">มีเฉพาะเลขทะเบียน/สถานะ</option></select></label>
+      <label><span>ตรวจสอบข้อมูล</span><select id="check-filter" name="status_data_check"><option value="">ทั้งหมด</option></select></label>
+      <label><span>ถ่ายภาพ</span><select id="photo-filter" name="status_photographed"><option value="">ทั้งหมด</option></select></label>
+      <label><span>ระบบ Antique</span><select id="antique-filter" name="status_antique"><option value="">ทั้งหมด</option></select></label>
+      <label><span>ส่งขึ้นห้องคลัง</span><select id="storage-filter" name="status_storage"><option value="">ทั้งหมด</option></select></label>
+    </div>
+    <div class="explorer-filter-actions">
+      <button id="more-filters-toggle" class="secondary" type="button" aria-expanded="false" aria-controls="more-filters">ตัวกรองเพิ่มเติม</button>
+      <button id="reset-filters" class="secondary" type="button">ล้างตัวกรอง</button>
+    </div>
   </form>
   <div class="explorer-toolbar">
-    <p id="result-summary" class="muted"></p>
+    <p id="result-summary" class="muted" role="status"></p>
     <button id="bulk-move-toggle" class="secondary small" type="button" aria-pressed="false" hidden>เลือกหลายชิ้นเพื่อบันทึกการย้าย</button>
+    <label class="explorer-sort"><span>เรียงตาม</span><select form="search-form" id="sort-filter" name="sort_by"><option value="registration">เลขทะเบียน</option><option value="source">ลำดับในไฟล์</option></select></label>
     <div class="view-switch" aria-label="รูปแบบการแสดงผล">
       <button type="button" class="secondary active" data-explorer-view="cards">การ์ด</button>
       <button type="button" class="secondary" data-explorer-view="table">ตาราง</button>
