@@ -1,4 +1,4 @@
-// Data quality: import issues, the location match report, and the location review queue.
+// Data quality (import issues, reports, saved reviews) and the pair review page.
 import { adminFetch, fetchAdminSession, request, sessionCan } from "../api.js";
 import { $, compact, escapeHtml, renderMetric, setBusy } from "../core/dom.js";
 
@@ -25,6 +25,14 @@ try {
 }
 
 export function createQualityController({ bindRecordLinks, loadAudit, loadCatalog }) {
+  // A small picture of a record for judging a pair; opens full size in a new tab.
+  function pairPicture(record) {
+    if (!record.image_url) return `<span class="pair-picture pair-picture-empty">ไม่มีภาพ</span>`;
+    const url = escapeHtml(record.image_url);
+    return `<a class="pair-picture" href="${url}" target="_blank" rel="noopener" title="เปิดภาพขนาดเต็ม">
+      <img src="${url}" alt="ภาพของ ${escapeHtml(record.registration_no || "ระเบียนนี้")}" loading="lazy"></a>`;
+  }
+
   function renderLocationRecord(record, location = null) {
     const source = `${record.source_name || "ไม่ทราบแหล่งข้อมูล"} / ${record.source_sheet || "-"}`;
     return `<button class="record-link" data-record-id="${record.id}">${compact(record.registration_no, `ระเบียน #${record.id}`)}</button>
@@ -49,7 +57,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
           <button class="small" data-location-match-approve="${candidate.object_record.id}:${candidate.location_record.id}">อนุมัติการเชื่อม</button>
           <button class="small secondary" data-location-match-reject="${candidate.object_record.id}:${candidate.location_record.id}">ไม่ใช่รายการเดียวกัน</button>
         </div>`
-      : `<span class="muted">เข้าสู่ระบบผู้ดูแลเพื่อบันทึกผลตรวจ</span>`;
+      : `<span class="muted">บัญชีนี้ดูได้อย่างเดียว บันทึกผลตรวจไม่ได้</span>`;
     const pair = `${candidate.object_record.id}:${candidate.location_record.id}`;
     const checked = selectedMatches.has(pair) ? " checked" : "";
     const select = isAdmin
@@ -57,11 +65,11 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       : "";
     return `<tr>
       <td class="match-select-column">${select}</td>
-      <td><strong>${escapeHtml(candidate.registration_no)}</strong></td>
-      <td>${renderLocationRecord(candidate.object_record)}</td>
-      <td>${renderLocationRecord(candidate.location_record, candidate.location_record.location)}</td>
-      <td>${caution}<br><span class="muted">ต้องตรวจหลักฐานก่อนสรุปตำแหน่งปัจจุบัน</span></td>
-      <td>${actions}</td>
+      <td class="match-number"><strong>${escapeHtml(candidate.registration_no)}</strong></td>
+      <td data-label="ข้อมูลวัตถุ"><div class="pair-side">${pairPicture(candidate.object_record)}<div>${renderLocationRecord(candidate.object_record)}</div></div></td>
+      <td data-label="ตำแหน่งที่เสนอ"><div class="pair-side">${pairPicture(candidate.location_record)}<div>${renderLocationRecord(candidate.location_record, candidate.location_record.location)}</div></div></td>
+      <td class="match-evidence">${caution}</td>
+      <td class="match-actions-cell">${actions}</td>
     </tr>`;
   }
 
@@ -95,7 +103,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       : "";
     const action = isAdmin
       ? `<button class="small secondary" data-location-review-undo="${review.id}">ยกเลิกผลตรวจ</button>`
-      : `<span class="muted">เข้าสู่ระบบผู้ดูแลเพื่อแก้ไข</span>`;
+      : `<span class="muted">บัญชีนี้ดูได้อย่างเดียว</span>`;
     return `<tr>
       <td><strong>${escapeHtml(review.object_record.registration_no || "")}</strong></td>
       <td>${renderLocationRecord(review.object_record)}</td>
@@ -396,7 +404,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     );
     metricValues.pending = matches.counts.all;
     renderMetrics();
-    setPanelCount("candidates", `รอตรวจ ${matches.counts.all.toLocaleString()} คู่`);
+    showReviewCount(matches.counts.all);
     if (countOnly) return;
     renderMatchSourceOptions(matches.counts);
     const pageSize = Number($("#match-page-size").value);
@@ -479,10 +487,10 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
         window.alert(`บันทึกแล้ว ${saved.toLocaleString()} คู่ · บันทึกไม่ได้ ${refused.length.toLocaleString()} คู่:\n${reasons}`);
       }
       $("#match-note").value = "";
-      await Promise.all([loadDataQuality(), loadAudit()]);
+      await Promise.all([loadCandidates(), loadAudit()]);
     } catch (error) {
       window.alert(error.message);
-      await loadPanel("candidates");
+      await loadCandidates().catch(() => {});
     } finally {
       restore();
     }
@@ -558,7 +566,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     // Claim the sections loaded here before awaiting, so the toggle events
     // queued by restoring open sections do not load them a second time.
     freshPanels.clear();
-    const panels = ["issues", ...["report", "candidates", "reviewed", "completeness", "conflicts"].filter(isPanelOpen)];
+    const panels = ["issues", ...["report", "reviewed", "completeness", "conflicts"].filter(isPanelOpen)];
     panels.forEach((name) => freshPanels.add(name));
     const session = await fetchAdminSession();
     // "isAdmin" here means the account may record review decisions (reviewer or administrator).
@@ -568,7 +576,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const ignore = () => {};
     await Promise.all([
       ...panels.map(runPanel),
-      panels.includes("candidates") ? null : loadCandidates({ countOnly: true }).catch(ignore),
+      loadCandidates({ countOnly: true }).catch(ignore),
       panels.includes("reviewed") ? null : loadReviewed({ countOnly: true }).catch(ignore),
       panels.includes("conflicts") ? null : loadConflicts({ countOnly: true }).catch(ignore),
     ]);
@@ -600,7 +608,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
         }),
       });
       selectedMatches.delete(`${objectRecordId}:${locationRecordId}`);
-      await Promise.all([loadDataQuality(), loadCatalog(), loadAudit()]);
+      await Promise.all([loadCandidates(), loadCatalog(), loadAudit()]);
     } catch (error) {
       window.alert(error.message);
     }
@@ -616,6 +624,27 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     }
   }
 
+  // How many pairs wait, on the tab itself, so reviewers see the work without opening the page.
+  function showReviewCount(count) {
+    const badge = $("#review-tab-count");
+    badge.textContent = count.toLocaleString();
+    badge.hidden = !count;
+  }
+
+  async function loadReview() {
+    const session = await fetchAdminSession();
+    isAdmin = sessionCan(session, "reviewer");
+    await loadCandidates().catch((error) => {
+      $("#location-match-summary").textContent = error.message;
+    });
+  }
+
+  // Bring the top of the list into view after changing page, not leave the reader at the bottom.
+  function showListTop() {
+    const top = $("#location-match-summary");
+    if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
+  }
+
   function bindEvents() {
     $("#quality-filter-form").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -626,15 +655,15 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       matchOffset = 0;
       // A selection belongs to the filter it was made under; a new filter starts empty.
       selectedMatches.clear();
-      loadPanel("candidates");
+      loadReview();
     });
     $("#match-previous").addEventListener("click", () => {
       matchOffset = Math.max(0, matchOffset - Number($("#match-page-size").value));
-      loadPanel("candidates");
+      loadReview().then(showListTop);
     });
     $("#match-next").addEventListener("click", () => {
       matchOffset += Number($("#match-page-size").value);
-      loadPanel("candidates");
+      loadReview().then(showListTop);
     });
     $("#match-select-all").addEventListener("change", (event) => {
       document.querySelectorAll("#location-match-body [data-match-pair]").forEach((box) => {
@@ -664,5 +693,5 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     });
   }
 
-  return { bindEvents, loadDataQuality };
+  return { bindEvents, loadDataQuality, loadReview, loadReviewCount: () => loadCandidates({ countOnly: true }) };
 }

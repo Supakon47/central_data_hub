@@ -410,13 +410,18 @@ export function createExplorerController({ navigate }) {
         loadRecords();
       }, 300);
     });
+    // After changing page, bring the top of the new list into view instead of leaving the reader at the bottom.
+    const showListTop = () => {
+      const top = document.querySelector(".explorer-toolbar");
+      if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
+    };
     $("#previous-page").addEventListener("click", () => {
       state.page -= 1;
-      loadRecords();
+      loadRecords().then(showListTop);
     });
     $("#next-page").addEventListener("click", () => {
       state.page += 1;
-      loadRecords();
+      loadRecords().then(showListTop);
     });
     document.querySelectorAll("[data-explorer-view]").forEach((button) => {
       button.addEventListener("click", () => {

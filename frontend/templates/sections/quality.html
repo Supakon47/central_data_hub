@@ -2,7 +2,7 @@
   <div class="section-heading">
     <div>
       <h2>คุณภาพข้อมูล</h2>
-      <p>ตรวจสอบประเด็นที่ระบบพบระหว่าง import หรือ sync โดยไม่แก้ไขข้อมูลต้นทาง กดหัวข้อเพื่อเปิดส่วนที่ต้องการจัดการ</p>
+      <p>ประเด็นที่พบระหว่างนำเข้าข้อมูล รายงาน และผลตรวจที่บันทึกแล้ว โดยไม่แก้ไขข้อมูลต้นทาง กดหัวข้อเพื่อเปิดส่วนที่ต้องการ</p>
     </div>
     <div class="quality-actions" id="data-request-actions" hidden>
       <button id="data-request-download" type="button" class="secondary">ดาวน์โหลดรายงานขอข้อมูลเพิ่ม (Excel)</button>
@@ -79,46 +79,11 @@
     </div>
   </details>
 
-  <details class="panel admin-records quality-panel" data-quality-panel="candidates">
-    <summary>
-      <span><strong>ตรวจการเชื่อมตำแหน่งจัดเก็บ</strong><span class="muted">คู่ที่เลขทะเบียนตรงกันและรอเจ้าหน้าที่อนุมัติ การอนุมัติไม่รวมข้อมูลต้นทางเข้าด้วยกัน</span></span>
-      <span class="quality-panel-count" data-quality-count="candidates"></span>
-    </summary>
-    <form id="match-filter-form" class="filters match-filters">
-      <label>แหล่งตำแหน่ง<select id="match-source-filter"><option value="">ทุกแหล่ง</option></select></label>
-      <label>หลักฐานจากชื่อ<select id="match-evidence-filter">
-        <option value="">ทั้งหมด</option><option value="agree">ชื่อตรงกัน</option><option value="category">ชื่อหมวดกว้าง</option>
-        <option value="no_title">ไม่มีชื่อให้เทียบ (เทียบได้แค่เลข)</option><option value="differ">ชื่อต่างกัน</option>
-      </select></label>
-      <label>แบบที่จับคู่<select id="match-kind-filter">
-        <option value="">ทั้งหมด</option><option value="exact">เลขตรงกัน</option><option value="piece">ชิ้นส่วนของชุด</option>
-      </select></label>
-      <label>เลขทะเบียน<input id="match-query" maxlength="100" placeholder="เช่น 99/1186" /></label>
-      <label>ต่อหน้า<select id="match-page-size"><option selected>10</option><option>20</option><option>50</option></select></label>
-      <button type="submit">กรอง</button>
-    </form>
-    <p id="location-match-summary" class="muted"></p>
-    <div id="match-bulk-bar" class="match-bulk-bar" hidden>
-      <label class="checkbox"><input id="match-select-all" type="checkbox" />เลือกทั้งหน้า</label>
-      <button id="match-select-filtered" type="button" class="small secondary">เลือกทุกคู่ที่ตรงตัวกรอง</button>
-      <input id="match-note" maxlength="2000" placeholder="หมายเหตุ/เหตุผล (ไม่บังคับ) บันทึกกับทุกคู่ที่กดในครั้งนี้" />
-      <button id="match-bulk-approve" type="button">อนุมัติที่เลือก</button>
-      <button id="match-bulk-reject" type="button" class="secondary">ไม่ใช่รายการเดียวกัน (ที่เลือก)</button>
-      <span id="match-selected-count" class="muted"></span>
-      <button id="match-select-clear" type="button" class="small secondary" hidden>ล้างที่เลือก</button>
-    </div>
-    <div class="table-wrap">
-      <table class="quality-table location-match-table">
-        <thead><tr><th class="match-select-column"></th><th>เลขทะเบียน</th><th>ข้อมูลวัตถุ</th><th>ตำแหน่งที่เสนอ</th><th>ข้อควรตรวจ</th><th>การตัดสินใจ</th></tr></thead>
-        <tbody id="location-match-body"></tbody>
-      </table>
-    </div>
-    <div class="pagination match-pagination">
-      <button id="match-previous" type="button" class="secondary">ก่อนหน้า</button>
-      <span id="match-page-label"></span>
-      <button id="match-next" type="button">ถัดไป</button>
-    </div>
-  </details>
+  <div class="panel quality-moved">
+    <span><strong>ตรวจการเชื่อมตำแหน่งจัดเก็บ</strong><span class="muted">ย้ายไปอยู่แท็บ <strong>ตรวจคู่</strong> แล้ว</span></span>
+    <button type="button" class="secondary small" data-open-view="review">ไปที่แท็บตรวจคู่</button>
+  </div>
+
 
   <details class="panel admin-records quality-panel" data-quality-panel="reviewed">
     <summary>

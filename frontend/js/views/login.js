@@ -23,13 +23,28 @@ function showLogin(session, message = "") {
 // Show the pages if someone is signed in, otherwise the sign-in screen. Returns whether signed in.
 export async function openSession() {
   const session = await fetchAdminSession();
-  if (session.authenticated) document.body.dataset.session = "in";
-  else showLogin(session);
+  if (session.authenticated) {
+    document.body.dataset.session = "in";
+    // The shared first-run password acts as an administrator and has no account of its own.
+    const user = session.user;
+    document.body.dataset.role = user?.role || "admin";
+    $("#account-name").textContent = user
+      ? `${user.display_name || user.username} · ${user.role_label}`
+      : "รหัสผ่านร่วม · ผู้ดูแลระบบ";
+    $("#account-box").hidden = false;
+  } else {
+    showLogin(session);
+  }
   return Boolean(session.authenticated);
 }
 
 export function bindLoginEvents() {
   addPasswordToggles($("#login"));
+  $("#header-logout").addEventListener("click", async () => {
+    await adminFetch("/api/admin/logout", { method: "POST", body: "{}" }).catch(() => {});
+    // A fresh page drops everything this user had loaded.
+    window.location.reload();
+  });
   $("#login-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = event.target.querySelector("button[type='submit']");

@@ -89,7 +89,7 @@
   display: none;
 }
 .match-filters {
-  grid-template-columns: minmax(200px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) 110px auto;
+  grid-template-columns: minmax(180px, 2fr) minmax(150px, 1fr) minmax(130px, 1fr) minmax(140px, 1fr) 90px auto;
 }
 .match-bulk-bar {
   display: flex;
@@ -175,4 +175,104 @@
   border-radius: 6px;
   font-weight: 600;
   padding: 2px 8px;
+}
+
+.quality-moved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.quality-moved > span {
+  display: grid;
+}
+.review-panel .match-filters {
+  margin-top: 0;
+}
+/* Both sides of a pair with a picture, so reviewers can compare the objects themselves. */
+.pair-side {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.pair-picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--table-hover);
+}
+.pair-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pair-picture-empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+/* Phones: each pair becomes a card, with the decision buttons inside the screen. */
+@media (max-width: 800px) {
+  .review-panel .table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .review-panel .location-match-table {
+    min-width: 0;
+  }
+  .review-panel .location-match-table thead {
+    display: none;
+  }
+  .review-panel .location-match-table tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 10px;
+    margin-bottom: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+  }
+  .review-panel .location-match-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .review-panel .location-match-table td[data-label],
+  .review-panel .match-evidence,
+  .review-panel .match-actions-cell {
+    grid-column: 1 / -1;
+  }
+  .review-panel .location-match-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .review-panel .match-select-column {
+    width: auto;
+  }
+  .review-panel .location-match-actions {
+    grid-template-columns: 1fr 1fr;
+    min-width: 0;
+  }
+  .review-panel .location-match-actions button {
+    min-height: 40px;
+  }
+}
+/* Phones: two filters a row so the first pair is reached without a long scroll. */
+@media (max-width: 800px) {
+  .review-panel .match-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .review-panel .match-filters button {
+    grid-column: 1 / -1;
+  }
 }

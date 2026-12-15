@@ -384,3 +384,39 @@ button.small {
     padding-bottom: 0;
   }
 }
+
+/* Who is signed in, with a way out, on every page. */
+.account-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.account-box[hidden] {
+  display: none;
+}
+/* Work waiting on a tab, such as pairs to review. */
+.tab-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.tab-count[hidden] {
+  display: none;
+}
+/* Viewers cannot decide pairs, so the review tab is not theirs. */
+body[data-role="viewer"] .tab[data-view="review"] {
+  display: none;
+}
+@media (max-width: 800px) {
+  .account-box {
+    flex-wrap: wrap;
+  }
+}

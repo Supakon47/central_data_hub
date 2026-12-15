@@ -66,6 +66,7 @@ const adminPage = createAdminPageController({ adminRecords, googleSources, image
 const VIEW_LOADERS = {
   dashboard: loadDashboard,
   catalog: loadCatalog,
+  review: () => quality.loadReview(),
   quality: loadDataQuality,
   admin: () => adminPage.loadAdmin(),
 };
@@ -100,13 +101,21 @@ async function initialise() {
   if (!(await openSession())) return;
   if (!window.history.state) window.history.replaceState({ view: "explorer" }, "", window.location.href);
   // None of these depend on each other; the asked-for page opens without waiting for the records.
-  await Promise.all([renderRoute(), explorer.loadFilterOptions(), loadRecords()]);
+  await Promise.all([
+    renderRoute(),
+    explorer.loadFilterOptions(),
+    loadRecords(),
+    document.body.dataset.role === "viewer" ? null : quality.loadReviewCount().catch(() => {}),
+  ]);
 }
 
 document.querySelectorAll(".tab").forEach((button) => {
   button.addEventListener("click", () => navigate(button.dataset.view));
 });
 $("[data-back]").addEventListener("click", () => navigate("explorer"));
+document.querySelectorAll("[data-open-view]").forEach((button) => {
+  button.addEventListener("click", () => navigate(button.dataset.openView));
+});
 window.addEventListener("popstate", () => {
   if (document.body.dataset.session === "in") renderRoute();
 });

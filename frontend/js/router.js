@@ -3,7 +3,7 @@ export function routeFromLocation() {
   const recordId = params.get("record");
   if (recordId && /^\d+$/.test(recordId)) return { view: "detail", recordId };
   const view = params.get("view");
-  return ["dashboard", "catalog", "quality", "admin"].includes(view)
+  return ["dashboard", "catalog", "review", "quality", "admin"].includes(view)
     ? { view }
     : { view: "explorer" };
 }
