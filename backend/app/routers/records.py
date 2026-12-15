@@ -1,7 +1,7 @@
 """Browsing records: the Explorer list, its filters and the record detail page."""
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from ..config import PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX
 from ..dependencies import SessionDep
@@ -40,7 +40,7 @@ def list_records(
     room_id: int | None = None,
     movement: str | None = Query(default=None, max_length=32),
     position: str | None = Query(default=None, max_length=255),
-    sort_by: str = Query(default="registration", pattern="^(registration|source)$"),
+    sort_by: str = Query(default="registration", pattern="^(images|registration|source)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=PAGE_SIZE_MAX),
     ids_only: bool = False,
@@ -55,11 +55,14 @@ def list_records(
         has_description=has_description, has_image=has_image,
     )
     statement = filters.apply_record_filters(select(Record).join(Record.source), record_filters)
-    order_by = (
-        (Record.source_sheet, Record.source_row_number, Record.id)
-        if sort_by == "source"
-        else (Record.registration_no, Record.id)
-    )
+    # A missing number, or a stand-in such as "***" that would sort before every real one, goes last.
+    stand_in_last = or_(Record.registration_no.is_(None), Record.registration_no.like("*%"))
+    order_by = {
+        "source": (Record.source_sheet, Record.source_row_number, Record.id),
+        "registration": (stand_in_last, Record.registration_no, Record.id),
+        # Records with a picture first, so the first page shows the objects themselves.
+        "images": (filters.is_blank(Record.image_url), stand_in_last, Record.registration_no, Record.id),
+    }[sort_by]
     placements = Placements(session)
     offset = (page - 1) * page_size
     position = (position or "").strip() or None

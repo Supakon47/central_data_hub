@@ -17,12 +17,15 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 from ..models import Record
 
 UNSPECIFIED = "ไม่ระบุ"
-# Status a record must reach to leave each follow-up list.
+# The statuses that count as done for each follow-up list. A record is followed up only when
+# its status is written down and is not one of these: a blank status says nothing about the work,
+# and counting blanks made every list hold nearly every record.
 ATTENTION_STATUS_FIELDS = {
-    "data_check": (Record.status_data_check, "ตรวจสอบแล้ว"),
-    "photographed": (Record.status_photographed, "ถ่ายภาพแล้ว"),
-    "antique": (Record.status_antique, "ลงระบบแล้ว"),
-    "storage": (Record.status_storage, "ส่งขึ้นห้องคลังแล้ว"),
+    "data_check": (Record.status_data_check, ("ตรวจสอบแล้ว",)),
+    "photographed": (Record.status_photographed, ("ถ่ายภาพแล้ว",)),
+    "antique": (Record.status_antique, ("ลงระบบแล้ว",)),
+    # The register writes "ส่งขึ้นห้องคลัง" for done; the edit form offers "ส่งขึ้นห้องคลังแล้ว".
+    "storage": (Record.status_storage, ("ส่งขึ้นห้องคลังแล้ว", "ส่งขึ้นห้องคลัง")),
 }
 
 MATERIAL_DISPLAY_ALIASES = {
@@ -402,8 +405,8 @@ def apply_record_filters(statement: Select, filters: RecordFilters) -> Select:
         if value is not None:
             statement = statement.where(compact_value_condition(column, value))
     if filters.attention:
-        status_field, completed_status = ATTENTION_STATUS_FIELDS[filters.attention]
-        statement = statement.where(or_(status_field.is_(None), status_field != completed_status))
+        status_field, completed_statuses = ATTENTION_STATUS_FIELDS[filters.attention]
+        statement = statement.where(is_filled(status_field), func.trim(status_field).not_in(completed_statuses))
     if filters.has_description is not None:
         check = is_filled if filters.has_description else is_blank
         statement = statement.where(check(Record.title_description))

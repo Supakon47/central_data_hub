@@ -18,7 +18,7 @@ import { createExplorerController } from "./views/explorer.js";
 import { bindLoginEvents, openSession } from "./views/login.js";
 import { createQualityController } from "./views/quality.js";
 
-const BUILD_VERSION = "2026.11.24.2";
+const BUILD_VERSION = "2026.12.15";
 
 // Keep card pages even at the common six-card desktop layout.
 state.pageSize = 24;
@@ -94,10 +94,11 @@ function navigate(view, recordId = null) {
 
 async function initialise() {
   const health = await getJson("/api/health");
-  $("#freshness").textContent =
-    health.environment === "development"
-      ? `โหมดทดลองในเครื่อง · build ${BUILD_VERSION}`
-      : `ระบบพร้อมใช้งาน · build ${BUILD_VERSION}`;
+  // The trial copy says so plainly, so nobody mistakes its test data for the real records.
+  const freshness = $("#freshness");
+  freshness.textContent = health.trial ? "ระบบทดลอง · ข้อมูลไม่ใช่ของจริง" : "ระบบพร้อมใช้งาน";
+  freshness.classList.toggle("trial-site", Boolean(health.trial));
+  freshness.title = `เวอร์ชัน ${BUILD_VERSION}`;
   if (!(await openSession())) return;
   if (!window.history.state) window.history.replaceState({ view: "explorer" }, "", window.location.href);
   // None of these depend on each other; the asked-for page opens without waiting for the records.

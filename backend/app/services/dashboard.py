@@ -5,13 +5,13 @@ from collections import Counter
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Record
+from ..models import DataSource, Record
 from .filters import ATTENTION_STATUS_FIELDS, UNSPECIFIED, is_filled
 from .records import record_summary
 
 # Only the summary columns: loading whole records (with raw_data) is slow.
 DASHBOARD_COLUMNS = (
-    Record.registration_no, Record.title_description, Record.image_url, Record.source_sheet,
+    Record.registration_no, Record.title_description, Record.image_url, Record.source_sheet, Record.source_id,
     Record.status_data_check, Record.status_photographed, Record.status_antique, Record.status_storage,
 )
 
@@ -36,8 +36,15 @@ def dashboard_summary(session: Session, source_id: int | None, source_sheet: str
         counts = Counter(getattr(record, field) or UNSPECIFIED for record in records)
         return [{"label": label, "count": count} for label, count in counts.most_common()]
 
-    def pending_count(field: str, completed_status: str) -> int:
-        return sum((getattr(record, field) or "").strip() != completed_status for record in records)
+    def status_of(record, field: str) -> str:
+        return (getattr(record, field) or "").strip()
+
+    def pending_count(field: str, completed_statuses: tuple[str, ...]) -> int:
+        """Records whose status is written down and says the work is not done yet."""
+        return sum(status_of(record, field) not in ("", *completed_statuses) for record in records)
+
+    source_names = dict(session.execute(select(DataSource.id, DataSource.name)).all())
+    source_counts = Counter(record.source_id for record in records)
 
     return {
         "total_records": len(records),
@@ -47,9 +54,18 @@ def dashboard_summary(session: Session, source_id: int | None, source_sheet: str
         "duplicate_registration_groups": len(duplicate_registration_counts),
         "records_in_duplicate_registration_groups": sum(duplicate_registration_counts.values()),
         "follow_up": {
-            attention: pending_count(column.key, completed_status)
-            for attention, (column, completed_status) in ATTENTION_STATUS_FIELDS.items()
+            attention: pending_count(column.key, completed_statuses)
+            for attention, (column, completed_statuses) in ATTENTION_STATUS_FIELDS.items()
         },
+        # Records with no status at all for each list: unknown, so not counted as work to do.
+        "follow_up_unrecorded": {
+            attention: sum(not status_of(record, column.key) for record in records)
+            for attention, (column, _) in ATTENTION_STATUS_FIELDS.items()
+        },
+        "by_source": [
+            {"id": source_id, "label": source_names.get(source_id, f"แหล่ง #{source_id}"), "count": count}
+            for source_id, count in source_counts.most_common()
+        ],
         "by_source_sheet": counter("source_sheet"),
         "by_data_check": counter("status_data_check"),
         "by_photo": counter("status_photographed"),

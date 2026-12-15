@@ -420,3 +420,12 @@ body[data-role="viewer"] .tab[data-view="review"] {
     flex-wrap: wrap;
   }
 }
+
+/* The trial copy is marked so nobody mistakes its test data for the real records. */
+#freshness.trial-site {
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--warning-ink);
+  background: var(--warning-soft);
+  font-weight: 700;
+}

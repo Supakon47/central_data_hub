@@ -46,6 +46,16 @@ function recordImages(record) {
   return record.image_url ? [record.image_url] : [];
 }
 
+// Sheet names a file gets by default ("Sheet1", "แผ่นงาน1") tell a reader nothing; show the source instead.
+const GENERIC_SHEET = /^(sheet|แผ่นงาน)\s*\d*$/i;
+
+function recordSource(record) {
+  const sheet = (record.source_sheet || "").trim();
+  const name = record.source_name || "";
+  if (!sheet || GENERIC_SHEET.test(sheet)) return name || "ไม่ระบุแหล่งข้อมูล";
+  return name && !sheet.includes(name) ? `${name} · ${sheet}` : sheet;
+}
+
 function renderRecordRow(record) {
   const images = recordImages(record);
   const thumbnail = images.length
@@ -67,7 +77,7 @@ function renderRecordRow(record) {
     <td>${compact(record.period)}</td>
     <td>${badge(record.status_data_check)}</td>
     <td>${renderPlacement(record.placement)}</td>
-    <td>${escapeHtml(record.source_sheet)}</td>
+    <td>${escapeHtml(recordSource(record))}</td>
   </tr>`;
 }
 
@@ -82,15 +92,20 @@ function renderRecordCard(record) {
     ? `<img src="${escapeHtml(images[0])}" alt="${alt}" loading="lazy" data-card-image>${browse}`
     : `<div class="record-image-placeholder">ยังไม่มีภาพ</div>`;
   const selected = selection.active && selection.ids.has(record.id) ? " selected" : "";
+  // Only what is known: a chip saying "not given" on most cards was noise.
+  const tags = [record.material, record.period]
+    .filter((value) => value && value.trim())
+    .map((value) => `<span>${escapeHtml(value)}</span>`)
+    .join("");
   return `<article class="record-card${selected}" data-record-id="${record.id}" tabindex="0">
     ${selectBox(record)}
     <div class="record-image" data-card-images="${escapeHtml(JSON.stringify(images))}" data-card-index="0">${image}</div>
     <div class="record-card-body">
       <p class="record-accession">${compact(record.registration_no, "ไม่มีเลขทะเบียน")}</p>
       <h3>${compact(record.title_description, "ไม่ระบุรายการ")}</h3>
-      <div class="record-tags"><span>${compact(record.material, "ไม่ระบุชนิด")}</span><span>${compact(record.period, "ไม่ระบุอายุสมัย")}</span></div>
+      ${tags ? `<div class="record-tags">${tags}</div>` : ""}
       ${renderPlacement(record.placement)}
-      <p class="record-source">${escapeHtml(record.source_sheet || record.source_name || "ไม่ระบุแหล่งข้อมูล")}</p>
+      <p class="record-source">${escapeHtml(recordSource(record))}</p>
     </div>
   </article>`;
 }

@@ -357,3 +357,16 @@
     grid-template-columns: 1fr;
   }
 }
+
+.follow-up-unrecorded {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bar-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.dashboard-table .record-link {
+  text-align: left;
+}

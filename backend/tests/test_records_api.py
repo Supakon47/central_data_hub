@@ -12,7 +12,10 @@ from .factories import add_issue, add_record, add_source
 def register(session):
     source = add_source(session, "บัญชีเดินทุ่ง")
     add_record(session, source, "99/1/2564", "พระพุทธรูป", material="สำริด", status_photographed="ถ่ายภาพแล้ว")
-    add_record(session, source, "99/2/2565", "ตะเกียง", material="ดินเผา", image_url="https://example.org/a.jpg")
+    add_record(
+        session, source, "99/2/2565", "ตะเกียง", material="ดินเผา", image_url="https://example.org/a.jpg",
+        status_photographed="ยังไม่ได้ถ่ายภาพ",
+    )
     add_record(session, source, "99/2/2565", "ตะเกียงซ้ำ", material=None)
     add_record(session, source, None, None, sheet="Sheet2")
     session.commit()
@@ -42,7 +45,8 @@ def test_records_can_be_filtered(client, register):
     assert total(has_image="true") == 1
     assert total(has_description="false") == 1
     assert total(registration_year="2565") == 2
-    assert total(attention="photographed") == 3
+    # Only records marked as not done yet; a blank status is not counted as work to do.
+    assert total(attention="photographed") == 1
     assert total(source_sheet="Sheet2") == 1
 
 
@@ -65,7 +69,9 @@ def test_dashboard_counts(client, register):
     assert body["with_registration_no"] == 3
     assert body["with_image_url"] == 1
     assert body["duplicate_registration_groups"] == 1
-    assert body["follow_up"]["photographed"] == 3
+    assert body["follow_up"]["photographed"] == 1
+    assert body["follow_up_unrecorded"]["photographed"] == 2
+    assert body["by_source"] == [{"id": register.id, "label": "บัญชีเดินทุ่ง", "count": 4}]
     duplicates = client.get("/api/duplicates").json()
     assert duplicates["total_groups"] == 1
     assert duplicates["groups"][0]["registration_no"] == "99/2/2565"
@@ -138,3 +144,23 @@ def test_logout_ends_the_session(admin_client):
     assert admin_client.get("/api/admin/session").json()["authenticated"] is True
     admin_client.post("/api/admin/logout")
     assert admin_client.get("/api/admin/session").json()["authenticated"] is False
+
+
+def test_storage_done_in_either_wording(client, session):
+    source = add_source(session, "ห้องคลัง")
+    add_record(session, source, "1/2564", "ก", status_storage="ส่งขึ้นห้องคลัง")
+    add_record(session, source, "2/2564", "ข", status_storage="ส่งขึ้นห้องคลังแล้ว")
+    add_record(session, source, "3/2564", "ค", status_storage="ยังไม่ได้ส่งขึ้นห้องคลัง")
+    session.commit()
+    assert client.get("/api/dashboard").json()["follow_up"]["storage"] == 1
+    assert client.get("/api/records", params={"attention": "storage"}).json()["total"] == 1
+
+
+def test_pictures_first_order(client, register, session):
+    add_record(session, register, "***", "ไม่มีเลขจริง", image_url="https://example.org/b.jpg")
+    session.commit()
+    items = client.get("/api/records", params={"sort_by": "images"}).json()["items"]
+    # The record with a real number and a picture first; the stand-in number after it.
+    assert [item["registration_no"] for item in items[:2]] == ["99/2/2565", "***"]
+    by_number = client.get("/api/records", params={"sort_by": "registration"}).json()["items"]
+    assert by_number[0]["registration_no"] == "99/1/2564"

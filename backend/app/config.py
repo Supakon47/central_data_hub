@@ -8,6 +8,8 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/data_hub.db")
 APP_ENV = os.getenv("APP_ENV", "development")
+# Set on the trial copy (port 8001) so its pages say it is not the real system.
+TRIAL_SITE = os.getenv("TRIAL_SITE") == "1"
 APP_NAME = os.getenv("APP_NAME", "Central Data Hub")
 PAGE_SIZE_DEFAULT = int(os.getenv("PAGE_SIZE_DEFAULT", "25"))
 PAGE_SIZE_MAX = int(os.getenv("PAGE_SIZE_MAX", "100"))

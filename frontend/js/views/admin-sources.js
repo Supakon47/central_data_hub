@@ -130,7 +130,7 @@ export function createGoogleSourcesController({ bindBridgeActions, loadAudit, lo
         method: "POST",
         body: JSON.stringify(payload),
       });
-      message(`บันทึกแล้ว: ${result.source_name} / ${result.sheet_name} — กด “ตรวจสอบก่อน Sync” แล้วจึงไป Sync จาก Data Catalog`);
+      message(`บันทึกแล้ว: ${result.source_name} / ${result.sheet_name} — กด “ตรวจสอบก่อน Sync” แล้วจึงไป Sync จากหน้า แหล่งข้อมูล`);
       form.elements.sheet_name.value = "";
       await Promise.all([load(), loadCatalog(), loadAudit()]);
     } catch (error) {

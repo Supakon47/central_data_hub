@@ -5,6 +5,27 @@ import { syncScheduleLabel } from "./admin-sync-schedule.js";
 
 const LIST = "#catalog-list";
 
+const CONNECTION_LABELS = {
+  xlsx_import: "ไฟล์ Excel",
+  google_sheets: "Google Sheets",
+  manual_entry: "เพิ่มในระบบโดยเจ้าหน้าที่",
+};
+const CLASSIFICATION_LABELS = { internal: "ใช้ภายใน", public: "เปิดเผยได้", restricted: "จำกัดสิทธิ์" };
+
+function formatTime(value) {
+  const time = new Date(value);
+  return Number.isNaN(time.getTime())
+    ? value
+    : time.toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Import notes are written for the log ("Imported x.xlsx with profile y.json"); say them in Thai.
+function syncNote(message) {
+  const imported = /^Imported (.+?) with profile \S+$/.exec(message);
+  if (imported) return `นำเข้าจากไฟล์ ${imported[1]}`;
+  return message.replace(/^Synced from approved Google Sheets source;?\s*/, "ดึงจาก Google Sheets ");
+}
+
 export function createCatalogController({
   loadAdminGoogleSources,
   loadAudit,
@@ -56,27 +77,31 @@ export function createCatalogController({
       .join(", ");
     const bridge = source.image_bridge || { configured: false };
     const sync = source.last_sync;
-    const syncTime = sync ? sync.completed_at || sync.started_at : "ยังไม่เคย";
+    const isSheets = source.connection_type === "google_sheets";
+    const syncTime = sync ? formatTime(sync.completed_at || sync.started_at) : "ยังไม่เคย";
     const bridgeStatus = bridge.configured
-      ? `<span>Image Bridge: ${bridge.last_synced_at ? `ล่าสุด ${escapeHtml(bridge.last_synced_at)}` : "ตั้งค่าแล้ว"}</span>`
+      ? `<span>รูปจากต้นทาง: ${bridge.last_synced_at ? `ล่าสุด ${escapeHtml(formatTime(bridge.last_synced_at))}` : "ตั้งค่าแล้ว"}</span>`
       : "";
     const syncMessage = sync?.message
-      ? `<span title="${escapeHtml(sync.message)}">${escapeHtml(sync.message)}</span>`
+      ? `<span title="${escapeHtml(sync.message)}">${escapeHtml(syncNote(sync.message))}</span>`
       : "";
-    const schedule = source.sync_frequency_minutes
-      ? `<span>รอบอัตโนมัติ: ${escapeHtml(syncScheduleLabel(source.sync_frequency_minutes))}</span>`
-      : `<span>รอบ sync: ด้วยมือ</span>`;
+    const schedule = !isSheets
+      ? ""
+      : source.sync_frequency_minutes
+        ? `<span>ดึงข้อมูลอัตโนมัติ: ${escapeHtml(syncScheduleLabel(source.sync_frequency_minutes))}</span>`
+        : `<span>ดึงข้อมูล: กดเองเมื่อต้องการ</span>`;
+    const updatedLabel = isSheets ? "ดึงข้อมูลล่าสุด" : source.connection_type === "manual_entry" ? "แก้ไขล่าสุด" : "นำเข้าล่าสุด";
 
     return `<article class="catalog-item">
       <h3>${escapeHtml(source.name)}</h3>
       <p class="muted">${compact(source.description, "ไม่มีคำอธิบาย")}</p>
       <div class="catalog-meta">
-        <span>ประเภท: ${escapeHtml(source.connection_type)}</span>
-        <span>ชั้นข้อมูล: ${escapeHtml(source.classification)}</span>
-        <span>ชีตที่เชื่อม: ${sheets || "-"}</span>
+        <span>ที่มา: ${escapeHtml(CONNECTION_LABELS[source.connection_type] || source.connection_type)}</span>
+        <span>การเปิดเผย: ${escapeHtml(CLASSIFICATION_LABELS[source.classification] || source.classification)}</span>
+        ${isSheets ? `<span>ชีตที่เชื่อม: ${sheets || "-"}</span>` : ""}
         <span>ระเบียน: ${source.record_count.toLocaleString()}</span>
-        <span class="issue">ประเด็นที่ยังไม่ปิด: ${source.unresolved_issues.toLocaleString()}</span>
-        <span>sync ล่าสุด: ${escapeHtml(syncTime)}</span>
+        ${source.unresolved_issues ? `<span class="issue">ประเด็นที่ยังไม่ได้ตรวจ: ${source.unresolved_issues.toLocaleString()}</span>` : ""}
+        <span>${updatedLabel}: ${escapeHtml(syncTime)}</span>
         ${schedule}
         ${bridgeStatus}${syncMessage}
       </div>

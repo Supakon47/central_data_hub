@@ -1,8 +1,8 @@
 <section id="explorer" class="view active">
   <div class="section-heading">
     <div>
-      <h2>Data Explorer</h2>
-      <p>ค้นหาและกรองข้อมูลจากสำเนากลาง โดยทุกแถวย้อนกลับไปยังแหล่งข้อมูลได้</p>
+      <h2>ค้นหาข้อมูล</h2>
+      <p>ค้นหาและกรองวัตถุจากทุกทะเบียนและทุกห้องคลังในที่เดียว ทุกรายการบอกได้ว่ามาจากไฟล์ใด</p>
     </div>
   </div>
   <form id="search-form" class="explorer-filter-bar">
@@ -38,7 +38,7 @@
   <div class="explorer-toolbar">
     <p id="result-summary" class="muted" role="status"></p>
     <button id="bulk-move-toggle" class="secondary small" type="button" aria-pressed="false" hidden>เลือกหลายชิ้นเพื่อบันทึกการย้าย</button>
-    <label class="explorer-sort"><span>เรียงตาม</span><select form="search-form" id="sort-filter" name="sort_by"><option value="registration">เลขทะเบียน</option><option value="source">ลำดับในไฟล์</option></select></label>
+    <label class="explorer-sort"><span>เรียงตาม</span><select form="search-form" id="sort-filter" name="sort_by"><option value="images">มีภาพก่อน</option><option value="registration">เลขทะเบียน</option><option value="source">ลำดับในไฟล์</option></select></label>
     <div class="view-switch" aria-label="รูปแบบการแสดงผล">
       <button type="button" class="secondary active" data-explorer-view="cards">การ์ด</button>
       <button type="button" class="secondary" data-explorer-view="table">ตาราง</button>

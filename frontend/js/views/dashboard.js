@@ -4,11 +4,12 @@ import { $, escapeHtml } from "../core/dom.js";
 import { state } from "../core/state.js";
 
 const FOLLOW_UP_ITEMS = [
-  ["data_check", "ต้องตรวจสอบข้อมูล", "ยังไม่อยู่ในสถานะตรวจสอบแล้ว"],
-  ["photographed", "ต้องติดตามการถ่ายภาพ", "ยังไม่อยู่ในสถานะถ่ายภาพแล้ว"],
-  ["antique", "ต้องลงระบบ Antique", "ยังไม่อยู่ในสถานะลงระบบแล้ว"],
-  ["storage", "ต้องส่งขึ้นห้องคลัง", "ยังไม่อยู่ในสถานะส่งขึ้นห้องคลังแล้ว"],
+  ["data_check", "ต้องตรวจสอบข้อมูล", "บันทึกไว้ว่ายังไม่ได้ตรวจสอบ"],
+  ["photographed", "ต้องถ่ายภาพ", "บันทึกไว้ว่ายังไม่ได้ถ่ายภาพ"],
+  ["antique", "ต้องลงระบบ Antique", "บันทึกไว้ว่ายังไม่ได้ลงระบบ"],
+  ["storage", "ต้องส่งขึ้นห้องคลัง", "บันทึกไว้ว่ายังไม่ได้ส่งขึ้นห้องคลัง"],
 ];
+const UNSPECIFIED = "ไม่ระบุ";
 
 function percentOf(value, total) {
   if (!total) return "0%";
@@ -24,10 +25,16 @@ function renderBar(item, max) {
   </div>`;
 }
 
-function renderBars(target, items) {
-  const max = Math.max(...items.map((item) => item.count), 1);
-  $(target).innerHTML = items.map((item) => renderBar(item, max)).join("")
-    || `<p class="muted">ยังไม่มีข้อมูล</p>`;
+// Records with no status at all would dwarf every other bar, so they are a line of text instead.
+function renderBars(target, items, { unspecifiedNote = false } = {}) {
+  const shown = unspecifiedNote ? items.filter((item) => item.label !== UNSPECIFIED) : items;
+  const unspecified = unspecifiedNote ? items.find((item) => item.label === UNSPECIFIED)?.count || 0 : 0;
+  const max = Math.max(...shown.map((item) => item.count), 1);
+  const note = unspecified
+    ? `<p class="muted bar-note">ไม่มีข้อมูลสถานะ ${unspecified.toLocaleString()} ระเบียน</p>`
+    : "";
+  $(target).innerHTML = (shown.map((item) => renderBar(item, max)).join("")
+    || `<p class="muted">ยังไม่มีข้อมูล</p>`) + note;
 }
 
 function renderMetric(label, value, note = "") {
@@ -48,8 +55,9 @@ function renderMetric(label, value, note = "") {
 function renderSourceTable(items, total) {
   const target = $("#dashboard-source-table");
   target.innerHTML = items.length
-    ? items.slice(0, 8).map((item) => `<tr>
-      <td title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</td>
+    ? items.slice(0, 12).map((item) => `<tr>
+      <td title="${escapeHtml(item.label)}"><button class="record-link" type="button" ${
+        item.id ? `data-open-source="${item.id}"` : `data-open-sheet="${escapeHtml(item.label)}"`}>${escapeHtml(item.label)}</button></td>
       <td>${item.count.toLocaleString()}</td>
       <td><span class="table-progress"><span style="width:${percentOf(item.count, total)}"></span></span>${percentOf(item.count, total)}</td>
     </tr>`).join("")
@@ -156,6 +164,16 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
         <span class="follow-up-action">ดูระเบียน →</span>
       </button>`;
     });
+    cards.forEach((card, index) => {
+      const [key] = FOLLOW_UP_ITEMS[index];
+      const unrecorded = data.follow_up_unrecorded?.[key] || 0;
+      if (unrecorded) {
+        cards[index] = card.replace(
+          `<span class="follow-up-action">`,
+          `<span class="follow-up-unrecorded">ไม่มีข้อมูลสถานะอีก ${unrecorded.toLocaleString()} ระเบียน</span><span class="follow-up-action">`,
+        );
+      }
+    });
     cards.push(`<button class="follow-up-card follow-up-duplicates" type="button" data-follow-up="duplicates">
       <span class="follow-up-label">ทะเบียนที่ซ้ำ</span>
       <strong>${data.duplicate_registration_groups.toLocaleString()}</strong>
@@ -237,28 +255,42 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     ];
     $("#metrics").innerHTML = metrics.map(([label, value, note]) => renderMetric(label, value, note)).join("");
     $("#dashboard-status").textContent = `มีข้อมูล ${data.total_records.toLocaleString()} ระเบียน${scopeLabel()}`;
-    renderBars("#chart-sheets", data.by_source_sheet);
-    renderBars("#chart-check", data.by_data_check);
-    renderBars("#chart-photo", data.by_photo);
-    renderBars("#chart-antique", data.by_antique);
-    renderBars("#chart-storage", data.by_storage);
-    renderSourceTable(data.by_source_sheet, data.total_records);
+    // Across all sources, sheet names repeat ("Sheet1" in four files), so count by source;
+    // within one source, its sheets are what tell the parts apart.
+    const bySource = !$("#dashboard-source-filter").value;
+    const groups = bySource ? data.by_source : data.by_source_sheet;
+    $("#chart-sheets-title").textContent = bySource ? "จำนวนระเบียนตามแหล่งข้อมูล" : "จำนวนระเบียนตามชีต";
+    $("#source-table-title").textContent = bySource ? "สรุปตามแหล่งข้อมูล" : "สรุปตามชีตต้นทาง";
+    $("#source-table-heading").textContent = bySource ? "แหล่งข้อมูล" : "ชีตต้นทาง";
+    renderBars("#chart-sheets", groups);
+    renderBars("#chart-check", data.by_data_check, { unspecifiedNote: true });
+    renderBars("#chart-photo", data.by_photo, { unspecifiedNote: true });
+    renderBars("#chart-antique", data.by_antique, { unspecifiedNote: true });
+    renderBars("#chart-storage", data.by_storage, { unspecifiedNote: true });
+    renderSourceTable(groups, data.total_records);
+    document.querySelectorAll("[data-open-source], [data-open-sheet]").forEach((button) => {
+      button.onclick = () => openInExplorer(button.dataset.openSource || $("#dashboard-source-filter").value, button.dataset.openSheet || "");
+    });
     renderFollowUp(data, loans);
     $("#duplicate-panel").hidden = true;
     $("#toggle-duplicates").onclick = toggleDuplicateGroups;
-    $("#open-explorer").onclick = async () => {
-      const sourceSelect = $("#dashboard-source-filter");
-      const selectedSheet = $("#dashboard-sheet-filter").value;
-      state.explorerSourceId = sourceSelect.value;
-      state.explorerAttention = "";
-      state.explorerContextLabel = sourceSelect.value
-        ? `ขอบเขตจาก Dashboard: ${sourceSelect.selectedOptions[0].text}` : "";
-      if (selectedSheet) $("#sheet-filter").value = selectedSheet;
-      if (selectedSheet) state.explorerContextLabel += ` / ${selectedSheet}`;
-      state.page = 1;
-      await navigate("explorer");
-      await loadRecords();
-    };
+    $("#open-explorer").onclick = () => openInExplorer($("#dashboard-source-filter").value, $("#dashboard-sheet-filter").value);
+  }
+
+  // Open the search page on one source (and sheet), from the overview.
+  async function openInExplorer(sourceId, sheet) {
+    const source = state.dashboardSources.find((item) => String(item.id) === String(sourceId));
+    $("#search-form").reset();
+    state.explorerSourceId = sourceId || "";
+    state.explorerAttention = "";
+    state.explorerContextLabel = source ? `จากภาพรวม: ${source.name}` : "";
+    if (sheet) {
+      $("#sheet-filter").value = sheet;
+      state.explorerContextLabel += `${state.explorerContextLabel ? " / " : "จากภาพรวม: "}${sheet}`;
+    }
+    state.page = 1;
+    await navigate("explorer");
+    await loadRecords();
   }
 
   function bindEvents() {
