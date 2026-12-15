@@ -34,6 +34,7 @@ os.environ.update({
     "GOOGLE_SHEETS_ENABLED": "false",
     "GOOGLE_SHEETS_WEB_SYNC_ENABLED": "false",
     "GOOGLE_SHEETS_AUTO_SYNC_ENABLED": "false",
+    "WARM_UP_POLL_SECONDS": "0",
 })
 
 from alembic import command  # noqa: E402

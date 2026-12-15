@@ -28,6 +28,8 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE", "").strip
 GOOGLE_SHEETS_WEB_SYNC_ENABLED = env_flag("GOOGLE_SHEETS_WEB_SYNC_ENABLED")
 GOOGLE_SHEETS_AUTO_SYNC_ENABLED = env_flag("GOOGLE_SHEETS_AUTO_SYNC_ENABLED")
 AUTO_SYNC_POLL_SECONDS = max(30, int(os.getenv("AUTO_SYNC_POLL_SECONDS", "60")))
+# How often to check whether the slow page data must be prepared again; 0 turns preparing off.
+WARM_UP_POLL_SECONDS = max(0, int(os.getenv("WARM_UP_POLL_SECONDS", "5")))
 
 # Local administrator access. Keep these in .env (which is gitignored), never
 # in source control. The password value is a one-way PBKDF2 hash.

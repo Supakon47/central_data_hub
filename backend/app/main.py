@@ -1,4 +1,4 @@
-"""Central Data Hub web application: wires the routers, static files and background sync."""
+"""Central Data Hub web application: wires the routers, static files and background work."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .access import require_sign_in
 from .automatic_sync import automatic_sync_loop
-from .config import APP_NAME, AUTO_SYNC_POLL_SECONDS, FRONTEND_DIR, IMAGE_STORAGE_DIR
+from .config import APP_NAME, AUTO_SYNC_POLL_SECONDS, FRONTEND_DIR, IMAGE_STORAGE_DIR, WARM_UP_POLL_SECONDS
 from .db_upgrade import upgrade_database
 from .routers import (
     admin_auth,
@@ -23,17 +23,20 @@ from .routers import (
     system,
 )
 from .services.google import automatic_sync_available
+from .warm_up import warm_up_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Bring the schema up to date (Alembic) before serving any request.
     upgrade_database()
-    task = None
+    tasks = []
+    if WARM_UP_POLL_SECONDS:
+        tasks.append(asyncio.create_task(warm_up_loop(WARM_UP_POLL_SECONDS)))
     if automatic_sync_available():
-        task = asyncio.create_task(automatic_sync_loop(AUTO_SYNC_POLL_SECONDS))
+        tasks.append(asyncio.create_task(automatic_sync_loop(AUTO_SYNC_POLL_SECONDS)))
     yield
-    if task is not None:
+    for task in tasks:
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
