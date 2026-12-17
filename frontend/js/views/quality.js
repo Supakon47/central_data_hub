@@ -419,7 +419,9 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
         + ` · ชื่อต่างกัน ${matches.counts.by_evidence.differ.toLocaleString()}`
         + ` · ชิ้นส่วนของชุด ${matches.counts.piece.toLocaleString()} คู่ · ${matches.message}`;
     } else if (matches.counts.all) {
-      summary = "ไม่มีคู่ที่ตรงตัวกรองนี้";
+      summary = $("#match-evidence-filter").value === "agree"
+        ? `คู่ที่ชื่อตรงกันตรวจครบแล้ว ยังเหลือ ${matches.counts.all.toLocaleString()} คู่แบบอื่น เลือกที่ “หลักฐานจากชื่อ”`
+        : "ไม่มีคู่ที่ตรงตัวกรองนี้";
     }
     $("#location-match-summary").textContent = summary;
     $("#location-match-body").innerHTML = matches.items

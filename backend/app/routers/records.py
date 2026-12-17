@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from ..config import PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX
 from ..dependencies import SessionDep
 from ..models import Record, RecordImage
+from ..normalization import normalise_registration_no
 from ..record_images import image_summary
 from ..services import filters
 from ..services.cache import cached_for_records
@@ -136,7 +137,8 @@ def get_record(record_id: int, session: SessionDep) -> dict:
     if record is None:
         raise HTTPException(status_code=404, detail="ไม่พบระเบียน")
     duplicates = []
-    if record.registration_no:
+    # A stand-in such as "ไม่มีเลข" is shared by unrelated objects, so it suggests no duplicates.
+    if normalise_registration_no(record.registration_no):
         duplicates = session.scalars(select(Record).where(
             Record.registration_no == record.registration_no,
             Record.id != record.id,

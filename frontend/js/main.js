@@ -18,7 +18,7 @@ import { createExplorerController } from "./views/explorer.js";
 import { bindLoginEvents, openSession } from "./views/login.js";
 import { createQualityController } from "./views/quality.js";
 
-const BUILD_VERSION = "2026.12.15";
+const BUILD_VERSION = "2026.12.17";
 
 // Keep card pages even at the common six-card desktop layout.
 state.pageSize = 24;
@@ -99,6 +99,8 @@ async function renderRoute() {
 
 function navigate(view, recordId = null) {
   pushRoute(view, recordId);
+  // A page opened from a tab or link starts at its top, not where the last page was scrolled to.
+  window.scrollTo(0, 0);
   return renderRoute();
 }
 

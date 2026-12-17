@@ -40,6 +40,9 @@ def test_records_can_be_filtered(client, register):
 
     assert total() == 4
     assert total(q="ตะเกียง") == 2
+    # Every word must match, each in any field: the title holds one, the material the other.
+    assert total(q="ตะเกียง  ดินเผา") == 1
+    assert total(q="พระพุทธรูป ดินเผา") == 0
     assert total(material_group="metal") == 1
     assert total(material_group="none") == 2
     assert total(has_image="true") == 1
@@ -75,6 +78,33 @@ def test_dashboard_counts(client, register):
     duplicates = client.get("/api/duplicates").json()
     assert duplicates["total_groups"] == 1
     assert duplicates["groups"][0]["registration_no"] == "99/2/2565"
+
+
+def test_duplicates_skip_stand_ins_and_ignore_spacing(client, session):
+    source = add_source(session, "ห้องคลัง")
+    stand_ins = [add_record(session, source, "ไม่มีเลข", f"วัตถุ {n}") for n in range(3)]
+    add_record(session, source, "99/5/2565", "ถ้วย")
+    add_record(session, source, "99/5/ 2565", "ถ้วยลายคราม")
+    add_record(session, source, "99/6/2565", "จาน")
+    add_record(session, source, "99/6/2565", "จาน")
+    add_record(session, source, "99/6/2565", "จาน")
+    session.commit()
+
+    assert client.get("/api/dashboard").json()["duplicate_registration_groups"] == 2
+    body = client.get("/api/duplicates").json()
+    assert body["total_groups"] == 2
+    # Largest group first; each record keeps its own name so staff can compare them.
+    groups = [(group["registration_no"], group["count"]) for group in body["groups"]]
+    assert groups == [("99/6/2565", 3), ("99/5/2565", 2)]
+    assert {record["title_description"] for record in body["groups"][1]["records"]} == {"ถ้วย", "ถ้วยลายคราม"}
+
+    second_page = client.get("/api/duplicates", params={"limit": 1, "offset": 1}).json()
+    assert [group["registration_no"] for group in second_page["groups"]] == ["99/5/2565"]
+    searched = client.get("/api/duplicates", params={"q": "99/5"}).json()
+    assert searched["total_groups"] == 1
+
+    # A record with a stand-in number suggests no "possible duplicates" on its page.
+    assert client.get(f"/api/records/{stand_ins[0].id}").json()["duplicate_candidates"] == []
 
 
 def test_filter_options_group_materials_and_years(client, register):

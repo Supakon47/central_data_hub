@@ -204,26 +204,47 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     });
   }
 
+  const DUPLICATE_PAGE_SIZE = 50;
+  let duplicateOffset = 0;
+
+  // Each record with its own name and where it was found, so staff can tell at a glance
+  // whether the rows describe one object or several.
   function renderDuplicateGroup(group) {
-    const records = group.records.map((record) => `<button class="record-link" data-record-id="${record.id}">
-      ${escapeHtml(record.registration_no || "ไม่ระบุ")}
-    </button><span class="muted"> — ${escapeHtml(record.source_sheet)} / แถว ${record.source_row_number}</span>`).join("<br>");
-    return `<tr><td>${escapeHtml(group.registration_no)}</td><td>${group.count.toLocaleString()}</td><td>${records}</td></tr>`;
+    const records = group.records.map((record) => `<li>
+      <button class="record-link" data-record-id="${record.id}">${escapeHtml(record.title_description || "ไม่ระบุรายการ")}</button>
+      <span class="muted"> — ${escapeHtml([record.source_name, record.source_sheet].filter(Boolean).join(" / "))} · แถว ${record.source_row_number ?? "-"}</span>
+    </li>`).join("");
+    return `<tr><td>${escapeHtml(group.registration_no)}</td><td>${group.count.toLocaleString()}</td><td><ul class="duplicate-records">${records}</ul></td></tr>`;
   }
 
   async function loadDuplicateGroups() {
     $("#duplicate-groups").innerHTML = `<p class="muted">กำลังค้นหารายการที่ซ้ำ…</p>`;
     const params = filterParams();
-    params.set("limit", "50");
+    params.set("limit", String(DUPLICATE_PAGE_SIZE));
+    params.set("offset", String(duplicateOffset));
+    const wanted = $("#duplicate-q").value.trim();
+    if (wanted) params.set("q", wanted);
     const duplicates = await getJson(`/api/duplicates?${params}`);
-    const caption = duplicates.total_groups > duplicates.groups.length
-      ? `<p class="muted">แสดง ${duplicates.groups.length.toLocaleString()} จาก ${duplicates.total_groups.toLocaleString()} กลุ่ม</p>`
-      : "";
+    const total = duplicates.total_groups;
+    const first = total ? duplicateOffset + 1 : 0;
+    const last = duplicateOffset + duplicates.groups.length;
+    const caption = `<p class="muted">${total ? `กลุ่มที่ ${first.toLocaleString()}–${last.toLocaleString()} จาก ${total.toLocaleString()} กลุ่ม เรียงจากกลุ่มที่มีระเบียนมากที่สุด` : ""}</p>`;
     const table = duplicates.groups.length
       ? `<div class="table-wrap"><table class="duplicate-table"><thead><tr><th>เลขทะเบียน</th><th>จำนวน</th><th>ระเบียนที่ต้องตรวจสอบ</th></tr></thead><tbody>${duplicates.groups.map(renderDuplicateGroup).join("")}</tbody></table></div>`
-      : `<p class="muted">ไม่พบเลขทะเบียนที่ซ้ำกัน</p>`;
+      : `<p class="muted">${wanted ? "ไม่พบเลขทะเบียนที่ซ้ำตามคำค้น" : "ไม่พบเลขทะเบียนที่ซ้ำกัน"}</p>`;
     $("#duplicate-groups").innerHTML = `${caption}${table}`;
+    const pages = Math.max(1, Math.ceil(total / DUPLICATE_PAGE_SIZE));
+    $("#duplicate-pagination").hidden = pages <= 1;
+    $("#duplicate-page-label").textContent = `หน้า ${(Math.floor(duplicateOffset / DUPLICATE_PAGE_SIZE) + 1).toLocaleString()} จาก ${pages.toLocaleString()}`;
+    $("#duplicate-previous").disabled = duplicateOffset === 0;
+    $("#duplicate-next").disabled = last >= total;
     bindRecordLinks("#duplicate-groups [data-record-id]");
+  }
+
+  async function showDuplicatePage(offset) {
+    duplicateOffset = Math.max(0, offset);
+    await loadDuplicateGroups();
+    $("#duplicate-panel").scrollIntoView({ block: "start" });
   }
 
   async function toggleDuplicateGroups() {
@@ -233,6 +254,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     panel.hidden = !opening;
     button.setAttribute("aria-expanded", String(opening));
     if (opening) {
+      duplicateOffset = 0;
       await loadDuplicateGroups();
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -274,6 +296,12 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     renderFollowUp(data, loans);
     $("#duplicate-panel").hidden = true;
     $("#toggle-duplicates").onclick = toggleDuplicateGroups;
+    $("#duplicate-search").onsubmit = (event) => {
+      event.preventDefault();
+      showDuplicatePage(0);
+    };
+    $("#duplicate-previous").onclick = () => showDuplicatePage(duplicateOffset - DUPLICATE_PAGE_SIZE);
+    $("#duplicate-next").onclick = () => showDuplicatePage(duplicateOffset + DUPLICATE_PAGE_SIZE);
     $("#open-explorer").onclick = () => openInExplorer($("#dashboard-source-filter").value, $("#dashboard-sheet-filter").value);
   }
 

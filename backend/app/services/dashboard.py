@@ -2,10 +2,12 @@
 
 from collections import Counter
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from ..models import DataSource, Record
+from ..normalization import normalise_registration_no
+from .cache import cached_for_records
 from .filters import ATTENTION_STATUS_FIELDS, UNSPECIFIED, is_filled
 from .records import record_summary
 
@@ -25,9 +27,27 @@ def scope_conditions(source_id: int | None, source_sheet: str | None) -> list:
     return conditions
 
 
+def registration_keys(values) -> list[str | None]:
+    """The comparable registration number of each value, or None for blanks and stand-ins.
+
+    Stand-ins such as "ไม่มีเลข" are written on many unrelated objects, so they are never
+    duplicates of each other; spacing and Thai digits do not make two numbers different.
+    """
+    seen: dict[str, str | None] = {}
+    keys = []
+    for value in values:
+        if not value:
+            keys.append(None)
+            continue
+        if value not in seen:
+            seen[value] = normalise_registration_no(value)
+        keys.append(seen[value])
+    return keys
+
+
 def dashboard_summary(session: Session, source_id: int | None, source_sheet: str | None) -> dict:
     records = session.execute(select(*DASHBOARD_COLUMNS).where(*scope_conditions(source_id, source_sheet))).all()
-    registration_counts = Counter(record.registration_no for record in records if record.registration_no)
+    registration_counts = Counter(key for key in registration_keys(record.registration_no for record in records) if key)
     duplicate_registration_counts = {
         registration_no: count for registration_no, count in registration_counts.items() if count > 1
     }
@@ -74,34 +94,53 @@ def dashboard_summary(session: Session, source_id: int | None, source_sheet: str
     }
 
 
-def duplicate_groups(session: Session, source_id: int | None, source_sheet: str | None, limit: int) -> dict:
-    """Exact duplicate registration numbers for staff review, never for automatic merging."""
-    scope = scope_conditions(source_id, source_sheet)
-    grouped_statement = (
-        select(Record.registration_no, func.count(Record.id).label("record_count"))
-        .where(is_filled(Record.registration_no), *scope)
-        .group_by(Record.registration_no)
-        .having(func.count(Record.id) > 1)
-    )
-    total_groups = session.scalar(select(func.count()).select_from(grouped_statement.subquery())) or 0
-    grouped = session.execute(
-        grouped_statement.order_by(func.count(Record.id).desc(), Record.registration_no).limit(limit)
+def _duplicate_key_groups(session: Session, source_id: int | None, source_sheet: str | None) -> list[tuple]:
+    """Registration numbers held by more than one record, largest groups first, with their record ids."""
+    rows = session.execute(
+        select(Record.id, Record.registration_no)
+        .where(is_filled(Record.registration_no), *scope_conditions(source_id, source_sheet))
     ).all()
-    registration_numbers = [row.registration_no for row in grouped]
-    records_by_registration: dict[str, list[Record]] = {registration_no: [] for registration_no in registration_numbers}
-    if registration_numbers:
-        ordered_records = (
-            select(Record).join(Record.source)
-            .where(Record.registration_no.in_(registration_numbers), *scope)
-            .order_by(Record.registration_no, Record.source_sheet, Record.source_row_number)
-        )
-        for record in session.scalars(ordered_records).all():
-            records_by_registration[record.registration_no].append(record)
+    ids_by_key: dict[str, list[int]] = {}
+    for row, key in zip(rows, registration_keys(row.registration_no for row in rows), strict=True):
+        if key:
+            ids_by_key.setdefault(key, []).append(row.id)
+    groups = [(key, tuple(ids)) for key, ids in ids_by_key.items() if len(ids) > 1]
+    return sorted(groups, key=lambda group: (-len(group[1]), group[0]))
+
+
+def duplicate_groups(
+    session: Session, source_id: int | None, source_sheet: str | None, limit: int,
+    offset: int = 0, q: str | None = None,
+) -> dict:
+    """Registration numbers shared by several records, for staff review, never for automatic merging."""
+    groups = cached_for_records(
+        session, f"duplicates:{source_id or ''}:{source_sheet or ''}",
+        lambda: _duplicate_key_groups(session, source_id, source_sheet),
+    )
+    wanted = normalise_registration_no(q) or "".join((q or "").split()).upper()
+    if wanted:
+        groups = [group for group in groups if wanted in group[0]]
+    page = groups[offset:offset + limit]
+    wanted_ids = [record_id for _, ids in page for record_id in ids]
+    records_by_id = {
+        record.id: record
+        for record in session.scalars(
+            select(Record).options(selectinload(Record.source)).where(Record.id.in_(wanted_ids))
+        ).all()
+    } if wanted_ids else {}
+
+    def place(record: Record) -> tuple:
+        return (record.source.name if record.source else "", record.source_sheet or "", record.source_row_number or 0)
+
     return {
-        "total_groups": total_groups,
+        "total_groups": len(groups),
+        "offset": offset,
         "groups": [{
-            "registration_no": row.registration_no,
-            "count": row.record_count,
-            "records": [record_summary(record) for record in records_by_registration[row.registration_no]],
-        } for row in grouped],
+            "registration_no": key,
+            "count": len(ids),
+            "records": [
+                record_summary(record)
+                for record in sorted((records_by_id[i] for i in ids if i in records_by_id), key=place)
+            ],
+        } for key, ids in page],
     }

@@ -27,9 +27,11 @@ def duplicate_registration_groups(
     source_id: int | None = None,
     source_sheet: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=100),
 ) -> dict:
-    """Exact duplicate registration numbers for staff review, not automatic merging."""
-    return duplicate_groups(session, source_id, source_sheet, limit)
+    """Registration numbers shared by several records, for staff review, not automatic merging."""
+    return duplicate_groups(session, source_id, source_sheet, limit, offset, q)
 
 
 def image_bridge_status(source: DataSource) -> dict:

@@ -59,7 +59,15 @@
   </div>
   <article id="duplicate-panel" class="panel duplicate-panel" hidden>
     <h3>รายการทะเบียนที่ซ้ำ</h3>
-    <p class="muted">แสดงเลขทะเบียนที่เหมือนกันทุกตัวอักษรเพื่อให้เจ้าหน้าที่ตรวจสอบ ไม่ได้หมายความว่าเป็นโบราณวัตถุชิ้นเดียวกัน</p>
+    <p class="muted">เลขทะเบียนเดียวกันที่พบในหลายระเบียน (ไม่นับช่องว่างที่ต่างกัน และไม่นับค่าอย่าง “ไม่มีเลข”) ให้เจ้าหน้าที่ตรวจสอบ ไม่ได้หมายความว่าเป็นโบราณวัตถุชิ้นเดียวกัน</p>
+    <form id="duplicate-search" class="duplicate-search" role="search">
+      <label for="duplicate-q" class="sr-only">ค้นหาเลขทะเบียนที่ซ้ำ</label>
+      <input id="duplicate-q" type="search" placeholder="ค้นหาเลขทะเบียน เช่น 99/1000" autocomplete="off">
+      <button class="secondary" type="submit">ค้นหา</button>
+    </form>
     <div id="duplicate-groups"></div>
+    <div class="pagination" id="duplicate-pagination" hidden>
+      <button id="duplicate-previous" type="button">ก่อนหน้า</button><span id="duplicate-page-label"></span><button id="duplicate-next" type="button">ถัดไป</button>
+    </div>
   </article>
 </section>

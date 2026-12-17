@@ -138,6 +138,8 @@ export function createDetailController({ bindRecordLinks, editRecord, pushRoute,
     ]);
     state.currentDetailId = recordId;
     setView("detail");
+    // A newly opened record starts at its number and name; Back lets the browser restore the list.
+    if (updateHistory) window.scrollTo(0, 0);
     const fields = [
       ["เลขทะเบียนเดิม", record.previous_registration_no],
       ["รายการ", record.title_description],

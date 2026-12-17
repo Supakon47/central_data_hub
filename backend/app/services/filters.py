@@ -367,10 +367,17 @@ def is_filled(column):
     return and_(column.is_not(None), column != "")
 
 
+def search_terms(text: str | None) -> list[str]:
+    """Split a search box entry into words; repeated words count once."""
+    return list(dict.fromkeys((text or "").split()))
+
+
 def apply_record_filters(statement: Select, filters: RecordFilters) -> Select:
     """Narrow a record query by every filter that was supplied."""
-    if filters.q:
-        pattern = f"%{filters.q.strip()}%"
+    # Each word must appear somewhere in the record, so "พระพุทธรูป ทองคำ" finds
+    # gold Buddha images even when the two words sit in different fields.
+    for term in search_terms(filters.q):
+        pattern = f"%{term}%"
         statement = statement.where(or_(
             Record.registration_no.ilike(pattern),
             Record.previous_registration_no.ilike(pattern),

@@ -307,6 +307,24 @@
 }
 .duplicate-table td {
   white-space: normal;
+  vertical-align: top;
+}
+.duplicate-search {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+  max-width: 480px;
+}
+.duplicate-search input {
+  flex: 1;
+  min-width: 0;
+}
+.duplicate-records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
 }
 @media (max-width: 800px) {
   .dashboard-metrics,
