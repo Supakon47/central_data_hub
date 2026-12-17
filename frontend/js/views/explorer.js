@@ -57,7 +57,7 @@ function renderRecordRow(record) {
     ? `<span class="record-thumbnail-wrap"><img class="record-thumbnail" src="${escapeHtml(images[0])}" alt="" loading="lazy">${
       images.length > 1 ? `<span class="image-count" title="มี ${images.length} รูป">${images.length}</span>` : ""}</span>`
     : `<span class="record-thumbnail placeholder">–</span>`;
-  return `<tr>
+  return `<tr class="record-row" data-row-record="${record.id}">
     <td>${thumbnail}</td>
     <td>
       ${selectBox(record)}
@@ -414,6 +414,15 @@ export function createExplorerController({ navigate }) {
     bindRecordLinks("#records-body [data-record-id]");
     bindSelectBoxes();
     bindCardImageSteps();
+    // Anywhere on a table row opens its record. The number stays a button for the keyboard;
+    // clicks on it, the select box or a text selection are left alone.
+    document.querySelectorAll("#records-body [data-row-record]").forEach((row) => {
+      row.addEventListener("click", (event) => {
+        if (event.target.closest("button, a, label, input")) return;
+        if (window.getSelection()?.toString()) return;
+        navigate("detail", row.dataset.rowRecord);
+      });
+    });
     document.querySelectorAll(".record-card").forEach((card) => {
       const openDetail = () => navigate("detail", card.dataset.recordId);
       card.addEventListener("click", openDetail);

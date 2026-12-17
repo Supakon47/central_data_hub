@@ -1,4 +1,16 @@
 <section id="detail" class="view">
   <button class="back-link" data-back="explorer">← ย้อนกลับ</button>
   <div id="detail-content"></div>
+  <dialog id="image-viewer" class="image-viewer" aria-label="ดูภาพขนาดใหญ่">
+    <div class="image-viewer-bar">
+      <span id="image-viewer-count"></span>
+      <a id="image-viewer-open" href="#" target="_blank" rel="noreferrer">เปิดในแท็บใหม่</a>
+      <button id="image-viewer-close" class="secondary small" type="button">ปิด ✕</button>
+    </div>
+    <div class="image-viewer-stage">
+      <button class="image-viewer-step" type="button" data-viewer-step="-1" aria-label="ภาพก่อนหน้า">‹</button>
+      <img id="image-viewer-image" alt="">
+      <button class="image-viewer-step" type="button" data-viewer-step="1" aria-label="ภาพถัดไป">›</button>
+    </div>
+  </dialog>
 </section>

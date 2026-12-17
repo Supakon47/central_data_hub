@@ -18,7 +18,7 @@ import { createExplorerController } from "./views/explorer.js";
 import { bindLoginEvents, openSession } from "./views/login.js";
 import { createQualityController } from "./views/quality.js";
 
-const BUILD_VERSION = "2026.12.17-4";
+const BUILD_VERSION = "2026.12.17-10";
 
 // Keep card pages even at the common six-card desktop layout.
 state.pageSize = 24;

@@ -85,7 +85,7 @@ function renderImagePane(record) {
       <img id="detail-hero-image" src="${escapeHtml(primary.url)}" alt="ภาพที่ 1 ของ ${escapeHtml(record.registration_no || "ระเบียน")}">
     </a>
     ${images.length > 1 ? `<div class="detail-thumbnails" aria-label="เลือกรูปภาพ">${thumbnails}</div>` : ""}
-    <p class="detail-image-caption">คลิกภาพเพื่อเปิดขนาดเต็ม · ${images.length.toLocaleString()} รูป</p>
+    <p class="detail-image-caption">คลิกภาพเพื่อดูขนาดใหญ่ · ${images.length.toLocaleString()} รูป</p>
   </section>`;
 }
 
@@ -107,6 +107,48 @@ function renderStatusBoxes(record) {
   return boxes.length
     ? `<div class="detail-status-grid">${boxes.join("")}</div>`
     : `<p class="muted detail-status-none">ต้นทางไม่ได้บันทึกสถานะงานของระเบียนนี้</p>`;
+}
+
+// The picture pop-up: a large view over the page, so staff stay on the record.
+const viewer = { images: [], index: 0, label: "", bound: false };
+
+function showViewerImage(index) {
+  const count = viewer.images.length;
+  viewer.index = (index + count) % count;
+  const { url } = viewer.images[viewer.index];
+  $("#image-viewer-image").src = url;
+  $("#image-viewer-image").alt = `ภาพที่ ${viewer.index + 1} ของ ${viewer.label}`;
+  $("#image-viewer-open").href = url;
+  $("#image-viewer-count").textContent = count > 1 ? `ภาพที่ ${viewer.index + 1} จาก ${count}` : "";
+  document.querySelectorAll("[data-viewer-step]").forEach((button) => { button.hidden = count < 2; });
+}
+
+function bindViewer() {
+  if (viewer.bound) return;
+  viewer.bound = true;
+  const dialog = $("#image-viewer");
+  $("#image-viewer-close").addEventListener("click", () => dialog.close());
+  // The browser's Back leaves the record; the pop-up must not stay over the next page.
+  window.addEventListener("popstate", () => dialog.open && dialog.close());
+  // A click on the dark area around the picture closes it, like most picture viewers.
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog || event.target.classList.contains("image-viewer-stage")) dialog.close();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (viewer.images.length < 2) return;
+    if (event.key === "ArrowLeft") showViewerImage(viewer.index - 1);
+    if (event.key === "ArrowRight") showViewerImage(viewer.index + 1);
+  });
+  document.querySelectorAll("[data-viewer-step]").forEach((button) => {
+    button.addEventListener("click", () => showViewerImage(viewer.index + Number(button.dataset.viewerStep)));
+  });
+}
+
+function openViewer(images, index, label) {
+  bindViewer();
+  Object.assign(viewer, { images, label });
+  showViewerImage(index);
+  $("#image-viewer").showModal();
 }
 
 function renderRecordNavigation(recordId) {
@@ -209,8 +251,16 @@ export function createDetailController({ bindRecordLinks, editRecord, pushRoute,
         }
       });
     });
-    document.querySelectorAll(".detail-thumbnail").forEach((button) => {
+    // The main picture opens the pop-up on whichever picture is showing.
+    const images = galleryImages(record);
+    let shown = 0;
+    $("#detail-hero-link")?.addEventListener("click", (event) => {
+      event.preventDefault();
+      openViewer(images, shown, record.registration_no || "ระเบียนนี้");
+    });
+    document.querySelectorAll(".detail-thumbnail").forEach((button, index) => {
       button.addEventListener("click", () => {
+        shown = index;
         $("#detail-hero-image").src = button.dataset.detailImageUrl;
         $("#detail-hero-image").alt = button.dataset.detailImageAlt;
         $("#detail-hero-link").href = button.dataset.detailImageUrl;

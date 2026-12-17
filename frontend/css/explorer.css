@@ -116,6 +116,9 @@
 }
 /* Dim the old results while new ones load; the delay keeps quick searches from flickering. */
 #explorer[aria-busy="true"] .record-card,
+#records-body .record-row {
+  cursor: pointer;
+}
 #explorer[aria-busy="true"] #records-body tr {
   opacity: .45;
   transition: opacity .15s ease .3s;
