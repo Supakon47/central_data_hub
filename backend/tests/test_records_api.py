@@ -90,7 +90,10 @@ def test_duplicates_skip_stand_ins_and_ignore_spacing(client, session):
     add_record(session, source, "99/6/2565", "จาน")
     session.commit()
 
-    assert client.get("/api/dashboard").json()["duplicate_registration_groups"] == 2
+    summary = client.get("/api/dashboard").json()
+    assert summary["duplicate_registration_groups"] == 2
+    # "ไม่มีเลข" fills the column but is not a registration number.
+    assert summary["with_registration_no"] == 5
     body = client.get("/api/duplicates").json()
     assert body["total_groups"] == 2
     # Largest group first; each record keeps its own name so staff can compare them.

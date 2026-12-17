@@ -124,7 +124,7 @@
   color: var(--danger);
 }
 .dashboard-metrics {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 /* Border, padding and number size come from the shared .metric rules in base.css. */
@@ -246,23 +246,6 @@
   height: 100%;
   background: var(--brand);
   border-radius: inherit;
-}
-.metric-button {
-  text-align: left;
-  color: var(--ink);
-  cursor: pointer;
-}
-.metric-button:hover {
-  color: var(--ink);
-  background: var(--brand-soft);
-  border-color: var(--brand);
-}
-.metric-action {
-  display: block;
-  margin-top: 7px;
-  color: var(--brand);
-  font-size: 12px;
-  font-weight: 700;
 }
 .chart-grid {
   display: grid;

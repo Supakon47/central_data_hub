@@ -34,6 +34,30 @@
   color: var(--warn);
   font-weight: 700;
 }
+.issue-link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--warn);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.catalog-danger {
+  margin-top: 14px;
+}
+.catalog-danger summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.catalog-danger .muted {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
 .image-bridge-config {
   display: grid;
   gap: 8px;

@@ -141,12 +141,19 @@
   color: var(--muted);
   font-size: 12px;
 }
+.detail-status-none {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
 .detail-record-navigation {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 18px;
+}
+.detail-record-navigation button {
+  white-space: nowrap;
 }
 .detail-record-navigation span {
   color: var(--muted);

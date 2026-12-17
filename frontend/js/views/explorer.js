@@ -1,6 +1,6 @@
 // Data Explorer: search, filter and page through records as cards or a table.
 import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
-import { $, badge, compact, escapeHtml, showMessage } from "../core/dom.js";
+import { $, badge, compact, escapeHtml, showMessage, sourceLabel, sourceName } from "../core/dom.js";
 import { state } from "../core/state.js";
 import { explorerParamsFromLocation, rememberExplorerAddress } from "../router.js";
 import { bindMovementForm, formatDate, movementOptions, renderMovementForm } from "./movements.js";
@@ -22,7 +22,7 @@ function renderPlacement(placement) {
   if (!placement) return "";
   const [first, ...others] = placement.places;
   const place = first
-    ? [first.room, first.position].filter(Boolean).map(escapeHtml).join(" · ")
+    ? [sourceName(first.room), first.position].filter(Boolean).map(escapeHtml).join(" · ")
     : "";
   const more = others.length ? ` <span class="place-more">+${others.length} ที่</span>` : "";
   const move = placement.movement;
@@ -33,7 +33,7 @@ function renderPlacement(placement) {
   const label = move ? move.label : placement.label;
   const statusClass = move ? `movement-status movement-${move.status}` : `place-status place-${placement.status}`;
   const title = placement.places
-    .map((item) => [item.room, item.position].filter(Boolean).join(" · "))
+    .map((item) => [sourceName(item.room), item.position].filter(Boolean).join(" · "))
     .join("\n");
   return `<p class="record-place" title="${escapeHtml(title)}">
     <span class="${statusClass}">${escapeHtml(label)}</span>
@@ -47,14 +47,8 @@ function recordImages(record) {
   return record.image_url ? [record.image_url] : [];
 }
 
-// Sheet names a file gets by default ("Sheet1", "แผ่นงาน1") tell a reader nothing; show the source instead.
-const GENERIC_SHEET = /^(sheet|แผ่นงาน)\s*\d*$/i;
-
 function recordSource(record) {
-  const sheet = (record.source_sheet || "").trim();
-  const name = record.source_name || "";
-  if (!sheet || GENERIC_SHEET.test(sheet)) return name || "ไม่ระบุแหล่งข้อมูล";
-  return name && !sheet.includes(name) ? `${name} · ${sheet}` : sheet;
+  return sourceLabel(record.source_name, record.source_sheet);
 }
 
 function renderRecordRow(record) {
@@ -93,6 +87,8 @@ function renderRecordCard(record) {
     ? `<img src="${escapeHtml(images[0])}" alt="${alt}" loading="lazy" data-card-image>${browse}`
     : `<div class="record-image-placeholder">ยังไม่มีภาพ</div>`;
   const selected = selection.active && selection.ids.has(record.id) ? " selected" : "";
+  // A room on the card already says where it is; the source line would repeat it (the table keeps both).
+  const placedInRoom = record.placement?.places?.some((item) => item.room);
   // Only what is known: a chip saying "not given" on most cards was noise.
   const tags = [record.material, record.period]
     .filter((value) => value && value.trim())
@@ -106,7 +102,7 @@ function renderRecordCard(record) {
       <h3>${compact(record.title_description, "ไม่ระบุรายการ")}</h3>
       ${tags ? `<div class="record-tags">${tags}</div>` : ""}
       ${renderPlacement(record.placement)}
-      <p class="record-source">${escapeHtml(recordSource(record))}</p>
+      ${placedInRoom ? "" : `<p class="record-source">${escapeHtml(recordSource(record))}</p>`}
     </div>
   </article>`;
 }

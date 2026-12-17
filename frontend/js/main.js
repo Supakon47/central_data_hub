@@ -18,7 +18,7 @@ import { createExplorerController } from "./views/explorer.js";
 import { bindLoginEvents, openSession } from "./views/login.js";
 import { createQualityController } from "./views/quality.js";
 
-const BUILD_VERSION = "2026.12.17";
+const BUILD_VERSION = "2026.12.17-4";
 
 // Keep card pages even at the common six-card desktop layout.
 state.pageSize = 24;
@@ -59,6 +59,10 @@ const catalog = createCatalogController({
   loadDataQuality,
   loadFilterOptions: () => explorer.loadFilterOptions(),
   loadRecords,
+  openIssues: (sourceId) => {
+    quality.showIssuesFor(sourceId);
+    return navigate("quality");
+  },
   syncImageBridge: (button) => imageBridge.sync(button),
 });
 const adminRecords = createAdminRecordsController({

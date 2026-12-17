@@ -34,6 +34,9 @@ export function createAdminPageController({ adminRecords, googleSources, imageIn
     $("#admin-account-label").innerHTML =
       `เข้าสู่ระบบเป็น <strong>${escapeHtml(user.display_name)}</strong> (${escapeHtml(user.username)}) · ${escapeHtml(user.role_label)}`;
     $("#admin-only").hidden = !isAdmin;
+    // For anyone else this page only holds their own account.
+    $("#admin-heading").textContent = isAdmin ? "จัดการข้อมูล" : "บัญชีของฉัน";
+    $("#admin-intro").hidden = !isAdmin;
     $("#admin-limited-note").hidden = isAdmin;
     // The shared password has no account, so it cannot be changed here.
     $("#admin-password-panel").hidden = user.username === "local-admin";

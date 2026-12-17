@@ -415,6 +415,10 @@ button.small {
 body[data-role="viewer"] .tab[data-view="review"] {
   display: none;
 }
+/* The quality page is about fixing source files and reviewing pairs: work viewers do not do. */
+body[data-role="viewer"] .tab[data-view="quality"] {
+  display: none;
+}
 @media (max-width: 800px) {
   .account-box {
     flex-wrap: wrap;

@@ -1,12 +1,12 @@
 // Data quality (import issues, reports, saved reviews) and the pair review page.
 import { adminFetch, fetchAdminSession, request, sessionCan } from "../api.js";
-import { $, compact, escapeHtml, renderMetric, setBusy } from "../core/dom.js";
+import { $, compact, escapeHtml, renderMetric, setBusy, sourceLabel, sourceName } from "../core/dom.js";
 
 function renderSelectOptions(items, selectedValue = "") {
   return items
     .map(
       (item) =>
-        `<option value="${item.id}"${String(item.id) === String(selectedValue) ? " selected" : ""}>${escapeHtml(item.name)}</option>`,
+        `<option value="${item.id}"${String(item.id) === String(selectedValue) ? " selected" : ""}>${escapeHtml(sourceName(item.name))}</option>`,
     )
     .join("");
 }
@@ -34,7 +34,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   function renderLocationRecord(record, location = null) {
-    const source = `${record.source_name || "ไม่ทราบแหล่งข้อมูล"} / ${record.source_sheet || "-"}`;
+    const source = sourceLabel(record.source_name, record.source_sheet);
     return `<button class="record-link" data-record-id="${record.id}">${compact(record.registration_no, `ระเบียน #${record.id}`)}</button>
       <br><strong>${compact(record.title_description, "ไม่ระบุรายการ")}</strong>
       ${location?.value ? `<br><span class="location-value">${escapeHtml(location.value)}</span>` : ""}
@@ -78,7 +78,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const percent = (part, whole) => (whole ? ` (${Math.round((part / whole) * 100)}%)` : "");
     const years = source.unmatched_by_year;
     return `<tr>
-      <td><strong>${escapeHtml(source.source_name || `แหล่ง #${source.source_id}`)}</strong></td>
+      <td><strong>${escapeHtml(sourceName(source.source_name) || `แหล่ง #${source.source_id}`)}</strong></td>
       <td>${n(source.rows)}${source.missing_location ? `<br><span class="muted">ไม่มีตำแหน่ง ${n(source.missing_location)}</span>` : ""}</td>
       <td>${n(source.with_key)}</td>
       <td>${n(source.missing_registration + source.placeholder_registration)}
@@ -114,8 +114,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   function renderQualityIssue(issue, isAdmin) {
-    const location = `${escapeHtml(issue.source_name)}<br>
-      <span class="muted">${escapeHtml(issue.source_sheet || "-")}${issue.source_row_number ? ` / แถว ${issue.source_row_number}` : ""}</span>`;
+    const location = escapeHtml(sourceLabel(issue.source_name, issue.source_sheet, issue.source_row_number));
     const record = issue.record_id
       ? `<button class="record-link" data-record-id="${issue.record_id}">
           ${compact(issue.registration_no, `ระเบียน #${issue.record_id}`)}
@@ -130,7 +129,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const severityLabel = issue.severity === "error" ? "ต้องแก้ไข" : "ควรตรวจสอบ";
     return `<tr>
       <td><span class="quality-severity ${escapeHtml(issue.severity)}">${severityLabel}</span></td>
-      <td><strong>${escapeHtml(issue.code)}</strong><br>${escapeHtml(issue.message)}</td>
+      <td title="${escapeHtml(issue.code)}">${escapeHtml(issue.message)}</td>
       <td>${location}</td>
       <td>${record}</td>
       <td class="quality-state">${state}</td>
@@ -216,9 +215,13 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
       .join("");
   }
 
+  // A source picked on the sources page, applied by the next load of the issue list.
+  let wantedIssueSource = null;
+
   async function loadIssues() {
     const sourceSelect = $("#quality-source-filter");
-    const selectedSource = sourceSelect.value;
+    const selectedSource = wantedIssueSource ?? sourceSelect.value;
+    wantedIssueSource = null;
     const params = new URLSearchParams({ page: "1", page_size: "100" });
     if (selectedSource) params.set("source_id", selectedSource);
     const severity = $("#quality-severity-filter").value;
@@ -282,7 +285,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     $("#completeness-summary").textContent = "กำลังคำนวณ…";
     const data = await fetchJson("/api/data-completeness", "ไม่สามารถโหลดรายงานความครบถ้วนได้");
     const rows = data.sources.flatMap((source) => [
-      completenessRow(`<strong>${escapeHtml(source.source_name || `แหล่ง #${source.source_id}`)}</strong>`,
+      completenessRow(`<strong>${escapeHtml(sourceName(source.source_name) || `แหล่ง #${source.source_id}`)}</strong>`,
         source.totals, "completeness-source"),
       ...source.sheets.map((sheet) => completenessRow(
         `<span class="completeness-sheet">${escapeHtml(sheet.sheet)}</span>${sheet.role ? ` <span class="badge">${ROLE_LABELS[sheet.role] || sheet.role}</span>` : ""}`,
@@ -362,7 +365,7 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     const select = $("#match-source-filter");
     const selected = select.value;
     const options = counts.by_location_source
-      .map((item) => `<option value="${item.source_id}">${escapeHtml(item.source_name || `แหล่ง #${item.source_id}`)} (${item.count.toLocaleString()})</option>`)
+      .map((item) => `<option value="${item.source_id}">${escapeHtml(sourceName(item.source_name) || `แหล่ง #${item.source_id}`)} (${item.count.toLocaleString()})</option>`)
       .join("");
     select.innerHTML = `<option value="">ทุกแหล่ง (${counts.all.toLocaleString()})</option>${options}`;
     select.value = [...select.options].some((option) => option.value === selected) ? selected : "";
@@ -563,6 +566,13 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
   }
 
   // Counts for every section come first; a table loads only while its section is open.
+  // From the sources page: open the issue list on one source. Call before going to the page.
+  function showIssuesFor(sourceId) {
+    bindPanels();
+    wantedIssueSource = String(sourceId);
+    document.querySelector('[data-quality-panel="issues"]').open = true;
+  }
+
   async function loadDataQuality() {
     bindPanels();
     // Claim the sections loaded here before awaiting, so the toggle events
@@ -695,5 +705,11 @@ export function createQualityController({ bindRecordLinks, loadAudit, loadCatalo
     });
   }
 
-  return { bindEvents, loadDataQuality, loadReview, loadReviewCount: () => loadCandidates({ countOnly: true }) };
+  return {
+    bindEvents,
+    loadDataQuality,
+    loadReview,
+    loadReviewCount: () => loadCandidates({ countOnly: true }),
+    showIssuesFor,
+  };
 }

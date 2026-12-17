@@ -28,6 +28,9 @@ export async function openSession() {
     // The shared first-run password acts as an administrator and has no account of its own.
     const user = session.user;
     document.body.dataset.role = user?.role || "admin";
+    // Only administrators manage data; for everyone else the tab holds just their own account.
+    const accountTab = $('.tab[data-view="admin"]');
+    if (accountTab) accountTab.textContent = document.body.dataset.role === "admin" ? "จัดการข้อมูล" : "บัญชีของฉัน";
     $("#account-name").textContent = user
       ? `${user.display_name || user.username} · ${user.role_label}`
       : "รหัสผ่านร่วม · ผู้ดูแลระบบ";

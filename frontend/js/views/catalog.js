@@ -1,6 +1,6 @@
 // Data Catalog: every source with its sync state, and admin actions on each.
 import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
-import { $, compact, escapeHtml, setBusy, showMessage } from "../core/dom.js";
+import { $, compact, escapeHtml, setBusy, showMessage, sourceName } from "../core/dom.js";
 import { syncScheduleLabel } from "./admin-sync-schedule.js";
 
 const LIST = "#catalog-list";
@@ -32,6 +32,7 @@ export function createCatalogController({
   loadDataQuality,
   loadFilterOptions,
   loadRecords,
+  openIssues,
   syncImageBridge,
 }) {
   const catalogMessage = (message, isError) => showMessage("#catalog-message", message, isError);
@@ -42,15 +43,13 @@ export function createCatalogController({
       isAdmin &&
       source.record_count
     ) {
-      return `<div class="catalog-actions">
-        <button
+      return dangerZone(`<button
           type="button"
           class="danger"
           data-clear-source="${source.id}"
           data-source-name="${escapeHtml(source.name)}"
           data-source-kind="xlsx_import"
-        >ล้างข้อมูลที่นำเข้าจาก Excel</button>
-      </div>`;
+        >ล้างข้อมูลที่นำเข้าจาก Excel</button>`);
     }
     if (source.connection_type !== "google_sheets" || !isAdmin) return "";
 
@@ -64,13 +63,22 @@ export function createCatalogController({
     const clearButton = source.record_count
       ? `<button type="button" class="danger" data-clear-source="${source.id}" data-source-name="${escapeHtml(source.name)}" data-source-kind="google_sheets">ล้างข้อมูลที่ Sync แล้ว</button>`
       : "";
-    return `<div class="catalog-actions">
-      ${syncButton}${imageButton}${clearButton}
-      <button type="button" class="danger" data-delete-google-source="${source.id}" data-source-name="${escapeHtml(source.name)}">ลบการเชื่อมต่อ</button>
-    </div>`;
+    return `<div class="catalog-actions">${syncButton}${imageButton}</div>
+      ${dangerZone(`${clearButton}
+      <button type="button" class="danger" data-delete-google-source="${source.id}" data-source-name="${escapeHtml(source.name)}">ลบการเชื่อมต่อ</button>`)}`;
   }
 
-  function renderCatalogSource(source, canSyncFromWeb, isAdmin) {
+  // Removing data is rare and cannot be undone, so it waits behind a closed section
+  // instead of being the brightest thing on every source.
+  function dangerZone(buttons) {
+    return `<details class="catalog-danger">
+      <summary>ลบหรือล้างข้อมูลของแหล่งนี้</summary>
+      <p class="muted">ลบเฉพาะสำเนาในระบบกลาง ไฟล์ต้นฉบับไม่ถูกแก้ ใช้เมื่อจะนำเข้าใหม่ทั้งชุดเท่านั้น</p>
+      <div class="catalog-actions">${buttons}</div>
+    </details>`;
+  }
+
+  function renderCatalogSource(source, canSyncFromWeb, isAdmin, canOpenIssues) {
     const sheets = (source.configured_sheets || [])
       .filter((sheet) => sheet.is_active)
       .map((sheet) => escapeHtml(sheet.name))
@@ -93,14 +101,16 @@ export function createCatalogController({
     const updatedLabel = isSheets ? "ดึงข้อมูลล่าสุด" : source.connection_type === "manual_entry" ? "แก้ไขล่าสุด" : "นำเข้าล่าสุด";
 
     return `<article class="catalog-item">
-      <h3>${escapeHtml(source.name)}</h3>
+      <h3>${escapeHtml(sourceName(source.name))}</h3>
       <p class="muted">${compact(source.description, "ไม่มีคำอธิบาย")}</p>
       <div class="catalog-meta">
         <span>ที่มา: ${escapeHtml(CONNECTION_LABELS[source.connection_type] || source.connection_type)}</span>
         <span>การเปิดเผย: ${escapeHtml(CLASSIFICATION_LABELS[source.classification] || source.classification)}</span>
         ${isSheets ? `<span>ชีตที่เชื่อม: ${sheets || "-"}</span>` : ""}
         <span>ระเบียน: ${source.record_count.toLocaleString()}</span>
-        ${source.unresolved_issues ? `<span class="issue">ประเด็นที่ยังไม่ได้ตรวจ: ${source.unresolved_issues.toLocaleString()}</span>` : ""}
+        ${!source.unresolved_issues ? "" : canOpenIssues
+    ? `<button type="button" class="issue issue-link" data-open-issues="${source.id}">ประเด็นที่ยังไม่ได้ตรวจ: ${source.unresolved_issues.toLocaleString()} →</button>`
+    : `<span class="issue">ประเด็นที่ยังไม่ได้ตรวจ: ${source.unresolved_issues.toLocaleString()}</span>`}
         <span>${updatedLabel}: ${escapeHtml(syncTime)}</span>
         ${schedule}
         ${bridgeStatus}${syncMessage}
@@ -119,6 +129,7 @@ export function createCatalogController({
     bind("data-image-bridge-sync-source", syncImageBridge);
     bind("data-clear-source", clearCentralData);
     bind("data-delete-google-source", deleteGoogleSource);
+    bind("data-open-issues", (button) => openIssues(button.dataset.openIssues));
   }
 
   async function loadCatalog() {
@@ -132,7 +143,7 @@ export function createCatalogController({
     $(LIST).innerHTML =
       data.sources
         .map((source) =>
-          renderCatalogSource(source, canSyncFromWeb, sessionCan(adminSession, "admin")),
+          renderCatalogSource(source, canSyncFromWeb, sessionCan(adminSession, "admin"), sessionCan(adminSession, "reviewer")),
         )
         .join("") || `<p class="muted">ยังไม่มีแหล่งข้อมูล</p>`;
     bindCatalogActions();

@@ -47,7 +47,8 @@ def registration_keys(values) -> list[str | None]:
 
 def dashboard_summary(session: Session, source_id: int | None, source_sheet: str | None) -> dict:
     records = session.execute(select(*DASHBOARD_COLUMNS).where(*scope_conditions(source_id, source_sheet))).all()
-    registration_counts = Counter(key for key in registration_keys(record.registration_no for record in records) if key)
+    keys = registration_keys(record.registration_no for record in records)
+    registration_counts = Counter(key for key in keys if key)
     duplicate_registration_counts = {
         registration_no: count for registration_no, count in registration_counts.items() if count > 1
     }
@@ -68,7 +69,8 @@ def dashboard_summary(session: Session, source_id: int | None, source_sheet: str
 
     return {
         "total_records": len(records),
-        "with_registration_no": sum(bool(record.registration_no) for record in records),
+        # A real number only: stand-ins such as "ไม่มีเลข" fill the column but identify nothing.
+        "with_registration_no": sum(bool(key) for key in keys),
         "with_description": sum(bool(record.title_description) for record in records),
         "with_image_url": sum(bool(record.image_url) for record in records),
         "duplicate_registration_groups": len(duplicate_registration_counts),

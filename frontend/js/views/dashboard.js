@@ -1,6 +1,6 @@
 // Dashboard: record counts, follow-up lists and duplicate registrations.
 import { getJson } from "../api.js";
-import { $, escapeHtml } from "../core/dom.js";
+import { $, escapeHtml, sourceLabel, sourceName } from "../core/dom.js";
 import { state } from "../core/state.js";
 
 const FOLLOW_UP_ITEMS = [
@@ -19,7 +19,7 @@ function percentOf(value, total) {
 function renderBar(item, max) {
   const width = (item.count / max) * 100;
   return `<div class="bar-row">
-    <span class="bar-label" title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</span>
+    <span class="bar-label" title="${escapeHtml(sourceName(item.label))}">${escapeHtml(sourceName(item.label))}</span>
     <span class="bar-track"><span class="bar-fill" style="width:${width}%"></span></span>
     <strong>${item.count.toLocaleString()}</strong>
   </div>`;
@@ -38,13 +38,6 @@ function renderBars(target, items, { unspecifiedNote = false } = {}) {
 }
 
 function renderMetric(label, value, note = "") {
-  if (label === "ทะเบียนที่ซ้ำทั้งหมด") {
-    return `<button id="toggle-duplicates" class="metric metric-button dashboard-metric" type="button" aria-expanded="false">
-      <span class="label">${label}</span>
-      <span class="number">${value.toLocaleString()}</span>
-      <span class="metric-action">กดเพื่อดูรายการที่ซ้ำ</span>
-    </button>`;
-  }
   return `<article class="metric dashboard-metric">
     <span class="label">${label}</span>
     <span class="number">${value.toLocaleString()}</span>
@@ -57,7 +50,7 @@ function renderSourceTable(items, total) {
   target.innerHTML = items.length
     ? items.slice(0, 12).map((item) => `<tr>
       <td title="${escapeHtml(item.label)}"><button class="record-link" type="button" ${
-        item.id ? `data-open-source="${item.id}"` : `data-open-sheet="${escapeHtml(item.label)}"`}>${escapeHtml(item.label)}</button></td>
+        item.id ? `data-open-source="${item.id}"` : `data-open-sheet="${escapeHtml(item.label)}"`}>${escapeHtml(sourceName(item.label))}</button></td>
       <td>${item.count.toLocaleString()}</td>
       <td><span class="table-progress"><span style="width:${percentOf(item.count, total)}"></span></span>${percentOf(item.count, total)}</td>
     </tr>`).join("")
@@ -81,7 +74,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     const sourceSelect = $("#dashboard-source-filter");
     const selectedSource = sourceSelect.value;
     sourceSelect.innerHTML = `<option value="">ทุกแหล่งข้อมูล</option>${catalog.sources
-      .map((source) => `<option value="${source.id}">${escapeHtml(source.name)} (${source.record_count.toLocaleString()})</option>`)
+      .map((source) => `<option value="${source.id}">${escapeHtml(sourceName(source.name))} (${source.record_count.toLocaleString()})</option>`)
       .join("")}`;
     sourceSelect.value = [...sourceSelect.options].some(
       (option) => option.value === selectedSource,
@@ -123,7 +116,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     const scope = [];
     if (sourceSelect.value) scope.push(sourceSelect.selectedOptions[0].text);
     if (sheetSelect.value) scope.push(sheetSelect.value);
-    return scope.length ? ` · ${scope.join(" / ")}` : " · ทุกข้อมูล";
+    return scope.length ? scope.join(" / ") : "ทุกแหล่งข้อมูล";
   }
 
   async function openFollowUpInExplorer(attention) {
@@ -133,7 +126,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     state.explorerSourceId = sourceSelect.value;
     state.explorerAttention = attention;
     state.explorerContextLabel = `ติดตามงาน: ${label}`;
-    if (sourceSelect.value) state.explorerContextLabel += ` · ${sourceSelect.selectedOptions[0].text}`;
+    if (sourceSelect.value) state.explorerContextLabel += ` · ${sourceName(state.dashboardSources.find((item) => String(item.id) === sourceSelect.value)?.name)}`;
     if (sheetSelect.value) {
       $("#sheet-filter").value = sheetSelect.value;
       state.explorerContextLabel += ` / ${sheetSelect.value}`;
@@ -174,7 +167,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
         );
       }
     });
-    cards.push(`<button class="follow-up-card follow-up-duplicates" type="button" data-follow-up="duplicates">
+    cards.push(`<button id="toggle-duplicates" class="follow-up-card follow-up-duplicates" type="button" data-follow-up="duplicates" aria-expanded="false">
       <span class="follow-up-label">ทะเบียนที่ซ้ำ</span>
       <strong>${data.duplicate_registration_groups.toLocaleString()}</strong>
       <span class="follow-up-description">กลุ่มเลขทะเบียนที่ควรตรวจสอบ</span>
@@ -192,7 +185,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     document.querySelectorAll("[data-follow-up]").forEach((button) => {
       button.onclick = () => {
         if (button.dataset.followUp === "duplicates") {
-          $("#toggle-duplicates").click();
+          toggleDuplicateGroups();
           return;
         }
         if (button.dataset.followUp === "overdue_loans") {
@@ -212,7 +205,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
   function renderDuplicateGroup(group) {
     const records = group.records.map((record) => `<li>
       <button class="record-link" data-record-id="${record.id}">${escapeHtml(record.title_description || "ไม่ระบุรายการ")}</button>
-      <span class="muted"> — ${escapeHtml([record.source_name, record.source_sheet].filter(Boolean).join(" / "))} · แถว ${record.source_row_number ?? "-"}</span>
+      <span class="muted"> — ${escapeHtml(sourceLabel(record.source_name, record.source_sheet, record.source_row_number))}</span>
     </li>`).join("");
     return `<tr><td>${escapeHtml(group.registration_no)}</td><td>${group.count.toLocaleString()}</td><td><ul class="duplicate-records">${records}</ul></td></tr>`;
   }
@@ -270,13 +263,12 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     ]);
     const metrics = [
       ["ระเบียนทั้งหมด", data.total_records, "ข้อมูลที่นำเข้าในระบบกลาง"],
-      ["มีเลขทะเบียน", data.with_registration_no, `${percentOf(data.with_registration_no, data.total_records)} ของทั้งหมด`],
+      ["มีเลขทะเบียน", data.with_registration_no, `${percentOf(data.with_registration_no, data.total_records)} ของทั้งหมด (ไม่นับ “ไม่มีเลข”)`],
       ["มีรายละเอียดรายการ", data.with_description, `${percentOf(data.with_description, data.total_records)} ของทั้งหมด`],
       ["มีรูปภาพ", data.with_image_url, `${percentOf(data.with_image_url, data.total_records)} ของทั้งหมด`],
-      ["ทะเบียนที่ซ้ำทั้งหมด", data.duplicate_registration_groups],
     ];
     $("#metrics").innerHTML = metrics.map(([label, value, note]) => renderMetric(label, value, note)).join("");
-    $("#dashboard-status").textContent = `มีข้อมูล ${data.total_records.toLocaleString()} ระเบียน${scopeLabel()}`;
+    $("#dashboard-status").textContent = scopeLabel();
     // Across all sources, sheet names repeat ("Sheet1" in four files), so count by source;
     // within one source, its sheets are what tell the parts apart.
     const bySource = !$("#dashboard-source-filter").value;
@@ -295,7 +287,6 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     });
     renderFollowUp(data, loans);
     $("#duplicate-panel").hidden = true;
-    $("#toggle-duplicates").onclick = toggleDuplicateGroups;
     $("#duplicate-search").onsubmit = (event) => {
       event.preventDefault();
       showDuplicatePage(0);
@@ -311,7 +302,7 @@ export function createDashboardController({ navigate, bindRecordLinks, loadRecor
     $("#search-form").reset();
     state.explorerSourceId = sourceId || "";
     state.explorerAttention = "";
-    state.explorerContextLabel = source ? `จากภาพรวม: ${source.name}` : "";
+    state.explorerContextLabel = source ? `จากภาพรวม: ${sourceName(source.name)}` : "";
     if (sheet) {
       $("#sheet-filter").value = sheet;
       state.explorerContextLabel += `${state.explorerContextLabel ? " / " : "จากภาพรวม: "}${sheet}`;

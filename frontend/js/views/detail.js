@@ -1,6 +1,6 @@
 // Record detail: fields, images, storage location and possible duplicates.
 import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
-import { $, compact, escapeHtml } from "../core/dom.js";
+import { $, compact, escapeHtml, sourceLabel, sourceName } from "../core/dom.js";
 import { state } from "../core/state.js";
 import { bindMovementSection, describeMovement, renderMovementSection } from "./movements.js";
 
@@ -22,7 +22,7 @@ function renderDuplicateCandidates(candidates) {
   }
   return `<ul>${candidates.map((item) => `<li>
     <button class="record-link" data-record-id="${item.id}">${compact(item.registration_no)}</button>
-    — ${escapeHtml(item.source_sheet)}
+    — ${escapeHtml(sourceLabel(item.source_name, item.source_sheet, item.source_row_number))}
   </li>`).join("")}</ul>`;
 }
 
@@ -34,7 +34,7 @@ function renderLinkedLocations(locations, isAdmin) {
     const source = item.source || {};
     return `<li>
       <strong>${escapeHtml(item.location?.value || "ไม่ระบุตำแหน่ง")}</strong>
-      <span>${escapeHtml(`${source.source_name || ""} / ${source.source_sheet || ""} / แถว ${source.source_row_number || "-"}`)}</span>
+      <span>${escapeHtml(sourceLabel(source.source_name, source.source_sheet, source.source_row_number))}</span>
       ${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}
       ${isAdmin && item.review_id ? `<button class="small secondary" type="button" data-detail-review-undo="${item.review_id}">ยกเลิกการเชื่อม</button>` : ""}
     </li>`;
@@ -53,7 +53,7 @@ function storageFields(record) {
   const note = placement.movement ? describeMovement(placement.movement) : PLACEMENT_NOTES[placement.status];
   return [
     ["สถานะที่เก็บ", placement.label && (note ? `${placement.label}: ${note}` : placement.label)],
-    ["ห้องจัดเก็บ", unique(placement.places.map((item) => item.room))],
+    ["ห้องจัดเก็บ", unique(placement.places.map((item) => sourceName(item.room)))],
     ["ชั้นวาง", unique(placement.places.map((item) => item.position))],
   ];
 }
@@ -89,11 +89,24 @@ function renderImagePane(record) {
   </section>`;
 }
 
-function statusBox(label, value, completedValues) {
-  const tone = !value ? "empty" : [].concat(completedValues).includes(value.trim()) ? "complete" : "pending";
-  return `<article class="detail-status ${tone}">
-    <span>${label}</span><strong>${compact(value, "ไม่ได้บันทึก")}</strong>
-  </article>`;
+const STATUS_BOXES = [
+  ["status_data_check", "การตรวจสอบข้อมูล", ["ตรวจสอบแล้ว"]],
+  ["status_photographed", "การถ่ายภาพ", ["ถ่ายภาพแล้ว"]],
+  ["status_antique", "การลงระบบ Antique", ["ลงระบบแล้ว"]],
+  ["status_storage", "การส่งขึ้นห้องคลัง", ["ส่งขึ้นห้องคลังแล้ว", "ส่งขึ้นห้องคลัง"]],
+];
+
+// Only the work steps the source wrote down; four "not recorded" boxes said nothing.
+function renderStatusBoxes(record) {
+  const boxes = STATUS_BOXES.filter(([field]) => (record[field] || "").trim()).map(([field, label, done]) => {
+    const value = record[field].trim();
+    return `<article class="detail-status ${done.includes(value) ? "complete" : "pending"}">
+      <span>${label}</span><strong>${escapeHtml(value)}</strong>
+    </article>`;
+  });
+  return boxes.length
+    ? `<div class="detail-status-grid">${boxes.join("")}</div>`
+    : `<p class="muted detail-status-none">ต้นทางไม่ได้บันทึกสถานะงานของระเบียนนี้</p>`;
 }
 
 function renderRecordNavigation(recordId) {
@@ -103,7 +116,7 @@ function renderRecordNavigation(recordId) {
   const next = state.lastItems[index + 1];
   return `<div class="detail-record-navigation">
     <button class="secondary" type="button" data-detail-record-id="${previous?.id ?? ""}" ${previous ? "" : "disabled"}>ก่อนหน้า</button>
-    <span>${(index + 1).toLocaleString()} / ${state.lastItems.length.toLocaleString()}</span>
+    <span title="ลำดับในหน้าผลค้นหาที่เปิดมา">รายการที่ ${(index + 1).toLocaleString()} จาก ${state.lastItems.length.toLocaleString()}</span>
     <button type="button" data-detail-record-id="${next?.id ?? ""}" ${next ? "" : "disabled"}>ถัดไป</button>
   </div>`;
 }
@@ -156,13 +169,8 @@ export function createDetailController({ bindRecordLinks, editRecord, pushRoute,
           <p class="detail-accession">${compact(record.registration_no, "ไม่มีเลขทะเบียน")}</p>
           <h2>${compact(record.title_description, "ไม่ระบุรายการ")}</h2>
           <dl class="detail-grid">${renderFields(fields)}</dl>
-          <div class="detail-status-grid">
-            ${statusBox("การตรวจสอบข้อมูล", record.status_data_check, "ตรวจสอบแล้ว")}
-            ${statusBox("การถ่ายภาพ", record.status_photographed, "ถ่ายภาพแล้ว")}
-            ${statusBox("การลงระบบ Antique", record.status_antique, "ลงระบบแล้ว")}
-            ${statusBox("การส่งขึ้นห้องคลัง", record.status_storage, ["ส่งขึ้นห้องคลังแล้ว", "ส่งขึ้นห้องคลัง"])}
-          </div>
-          <p class="detail-source">${escapeHtml(`${record.source_name || ""} / ${record.source_sheet || ""} / แถว ${record.source_row_number || "-"}`)}</p>
+          ${renderStatusBoxes(record)}
+          <p class="detail-source">ที่มา: ${escapeHtml(sourceLabel(record.source_name, record.source_sheet, record.source_row_number))}</p>
           ${sessionCan(adminSession, "admin") ? `<button class="secondary small detail-edit" type="button" data-detail-edit="${record.id}">แก้ไขระเบียนนี้</button>` : ""}
           ${renderRecordNavigation(record.id)}
         </section>
