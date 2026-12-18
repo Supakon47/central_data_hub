@@ -18,7 +18,7 @@ import { createExplorerController } from "./views/explorer.js";
 import { bindLoginEvents, openSession } from "./views/login.js";
 import { createQualityController } from "./views/quality.js";
 
-const BUILD_VERSION = "2026.12.17-10";
+const BUILD_VERSION = "2026.12.18";
 
 // Keep card pages even at the common six-card desktop layout.
 state.pageSize = 24;
@@ -115,6 +115,7 @@ async function initialise() {
   freshness.textContent = health.trial ? "ระบบทดลอง · ข้อมูลไม่ใช่ของจริง" : "ระบบพร้อมใช้งาน";
   freshness.classList.toggle("trial-site", Boolean(health.trial));
   freshness.title = `เวอร์ชัน ${BUILD_VERSION}`;
+  $("#login-trial-note").hidden = !health.trial;
   if (!(await openSession())) return;
   if (!window.history.state) window.history.replaceState({ view: "explorer", depth: 0 }, "", window.location.href);
   explorer.restoreFromAddress();
@@ -139,7 +140,9 @@ document.querySelectorAll("[data-open-view]").forEach((button) => {
   button.addEventListener("click", () => navigate(button.dataset.openView));
 });
 window.addEventListener("popstate", () => {
-  if (document.body.dataset.session === "in") renderRoute();
+  if (document.body.dataset.session !== "in") return;
+  renderRoute();
+  if (routeFromLocation().view === "explorer") explorer.followAddress();
 });
 bindLoginEvents();
 dashboard.bindEvents();

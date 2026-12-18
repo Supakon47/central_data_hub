@@ -3,6 +3,11 @@ import { adminFetch, fetchAdminSession, getJson, sessionCan } from "../api.js";
 import { $, badge, compact, escapeHtml, showMessage, sourceLabel, sourceName } from "../core/dom.js";
 import { state } from "../core/state.js";
 import { explorerParamsFromLocation, rememberExplorerAddress } from "../router.js";
+
+// Search parameters in a fixed order, to tell whether two addresses ask for the same list.
+function sortedParams(params) {
+  return new URLSearchParams([...params].sort(([left], [right]) => left.localeCompare(right))).toString();
+}
 import { bindMovementForm, formatDate, movementOptions, renderMovementForm } from "./movements.js";
 
 // Records picked for one bulk move; kept across pages and filter changes until cleared.
@@ -206,6 +211,17 @@ export function createExplorerController({ navigate }) {
     if (hiddenInUse) $("#more-filters").hidden = false;
   }
 
+  // The address changed to another search (typed, pasted or a link in this tab): show that search.
+  // Back from a record finds the list it left, so nothing reloads then.
+  function followAddress() {
+    if (sortedParams(explorerParamsFromLocation()) === sortedParams(addressParams())) return;
+    $("#search-form").reset();
+    forgetWantedValues();
+    clearDashboardContext();
+    restoreFromAddress();
+    loadRecords();
+  }
+
   function forgetWantedValues() {
     document.querySelectorAll("#search-form [data-wanted]").forEach((field) => delete field.dataset.wanted);
   }
@@ -220,6 +236,11 @@ export function createExplorerController({ navigate }) {
     $("#more-filters-toggle").textContent =
       `${open ? "ซ่อนตัวกรองเพิ่มเติม" : "ตัวกรองเพิ่มเติม"}${hiddenCount ? ` (ใช้อยู่ ${hiddenCount})` : ""}`;
     $("#more-filters-toggle").setAttribute("aria-expanded", String(open));
+    // On a phone every filter sits behind one button; it says how many are narrowing the list.
+    const inUse = document.querySelectorAll(".explorer-filters .in-use").length;
+    const shown = $("#search-form").classList.contains("filters-open");
+    $("#filters-toggle").textContent = `${shown ? "ซ่อนตัวกรอง" : "ตัวกรอง"}${inUse ? ` (ใช้อยู่ ${inUse})` : ""}`;
+    $("#filters-toggle").setAttribute("aria-expanded", String(shown));
   }
 
   // Fill a filter <select>, keeping its first "all" option. `valueKey` picks the option value.
@@ -446,6 +467,10 @@ export function createExplorerController({ navigate }) {
       state.page = 1;
       loadRecords();
     });
+    $("#filters-toggle").addEventListener("click", () => {
+      $("#search-form").classList.toggle("filters-open");
+      showFiltersInUse();
+    });
     $("#more-filters-toggle").addEventListener("click", () => {
       $("#more-filters").hidden = !$("#more-filters").hidden;
       showFiltersInUse();
@@ -509,5 +534,13 @@ export function createExplorerController({ navigate }) {
     });
   }
 
-  return { bindEvents, bindRecordLinks, clearDashboardContext, loadFilterOptions, loadRecords, restoreFromAddress };
+  return {
+    bindEvents,
+    bindRecordLinks,
+    clearDashboardContext,
+    followAddress,
+    loadFilterOptions,
+    loadRecords,
+    restoreFromAddress,
+  };
 }

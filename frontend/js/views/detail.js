@@ -10,9 +10,22 @@ function renderFields(fields) {
     .join("");
 }
 
+// Excel shows these when a cell holds a formula it could not work out, or a picture placed in the cell.
+const EXCEL_ERROR = /^#(?:VALUE!|REF!|N\/A|DIV\/0!|NAME\?|NUM!|NULL!)$/;
+
+function rawValue(value) {
+  const text = String(value ?? "").trim();
+  if (EXCEL_ERROR.test(text)) {
+    return `<span class="muted" title="${escapeHtml(text)}">ภาพหรือสูตรในเซลล์ อ่านเป็นข้อความไม่ได้</span>`;
+  }
+  return compact(text, "");
+}
+
+// Columns whose names start with "_" are the system's own notes, not the source file's.
 function renderRawDataRows(rawData) {
   return Object.entries(rawData || {})
-    .map(([key, value]) => `<tr><th>${escapeHtml(key)}</th><td>${compact(value, "")}</td></tr>`)
+    .filter(([key]) => !key.startsWith("_"))
+    .map(([key, value]) => `<tr><th>${escapeHtml(key)}</th><td>${rawValue(value)}</td></tr>`)
     .join("");
 }
 

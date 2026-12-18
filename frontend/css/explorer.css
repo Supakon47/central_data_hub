@@ -460,3 +460,20 @@ td .record-select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* The phone button that shows the filters; on wider screens they are always shown. */
+.filters-toggle {
+  display: none;
+}
+@media (max-width: 640px) {
+  .filters-toggle {
+    display: block;
+    width: 100%;
+  }
+  #search-form:not(.filters-open) .explorer-filters,
+  #search-form:not(.filters-open) .explorer-filter-actions {
+    display: none;
+  }
+  #explorer .section-heading {
+    display: none;
+  }
+}

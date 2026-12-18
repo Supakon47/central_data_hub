@@ -424,6 +424,55 @@ body[data-role="viewer"] .tab[data-view="quality"] {
     flex-wrap: wrap;
   }
 }
+/* On a phone the header is one short row and the tabs one row that scrolls sideways,
+   so the page itself starts near the top of the screen. */
+@media (max-width: 640px) {
+  .topbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 10px 14px;
+  }
+  .topbar .eyebrow,
+  .theme-toggle-label,
+  #account-name,
+  #freshness:not(.trial-site) {
+    display: none;
+  }
+  h1 {
+    font-size: 19px;
+  }
+  .topbar-actions {
+    width: auto;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  #freshness.trial-site {
+    font-size: 12px;
+  }
+  .account-box button,
+  .theme-toggle {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .tabs {
+    display: flex;
+    overflow-x: auto;
+    padding: 0 6px;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    flex: none;
+    padding: 10px 11px;
+  }
+}
 
 /* The trial copy is marked so nobody mistakes its test data for the real records. */
 #freshness.trial-site {
